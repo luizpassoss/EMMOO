@@ -40,7 +40,7 @@ export default defineConfig({
     css: false,
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'html'],
+      reporter: ['text', 'html', 'lcov'], // lcov: o arquivo que o SonarCloud lê
       include: ['src/**/*.{js,jsx}'],
       exclude: ['src/main.jsx', 'src/setupTests.js', 'src/apoioTestes.js', 'src/**/*.test.{js,jsx}'],
       thresholds: { lines: 25, functions: 25, branches: 25, statements: 25 },

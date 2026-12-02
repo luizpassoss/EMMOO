@@ -317,6 +317,26 @@ novo (plano, cadastro, aulas semanais, mensalidade, pagamento e recibo); o Pix d
 reposição; e todas as páginas de cada perfil. Qualquer erro de página, no console ou resposta 5xx da API reprova o
 teste. No CI, eles rodam depois dos testes da API e do front, e o deploy só acontece se passarem.
 
+### Cobertura e análise estática no CI
+
+- **Cobertura:** `npm run test:coverage` falha abaixo das metas (75% na API, 25% no front) e gera, além do resumo no
+  terminal, o `coverage/lcov.info` de cada projeto (e o relatório HTML do front em `web/coverage/index.html`). No CI,
+  os dois ficam como artefatos da execução (**cobertura-api** e **cobertura-web**, 14 dias) — dá para baixar e abrir.
+- **SonarCloud** ([sonar-project.properties](sonar-project.properties), job **Análise estática (SonarCloud)**): bugs,
+  vulnerabilidades, pontos de segurança, código duplicado e a cobertura dos dois projetos, a cada push e pull request.
+  O job espera o **Quality Gate**: reprovado, ele fica vermelho. Além dele, o ESLint (API e front) já barra o merge e o
+  deploy com qualquer erro.
+- **Ligar o SonarCloud** (uma vez):
+  1. Em https://sonarcloud.io, **Log in with GitHub** com a conta `luizpassoss`.
+  2. **+** → **Analyze new project** → importe a organização `luizpassoss` (plano gratuito) → marque o repositório
+     **EMMOO** → **Set Up**. Confira se a chave do projeto é `luizpassoss_EMMOO` e a da organização `luizpassoss`
+     (as mesmas do `sonar-project.properties`).
+  3. No projeto: **Administration → Analysis Method** → desligue **Automatic Analysis** (a análise roda no CI, com a
+     cobertura).
+  4. **My Account → Security** → gere um token (ex.: `github-actions-emmoo`) e copie.
+  5. No GitHub: repositório → **Settings → Secrets and variables → Actions → New repository secret**, nome
+     `SONAR_TOKEN`, valor = o token. No próximo push, a análise roda; sem o segredo, o job só avisa e segue.
+
 ## API — endpoints disponíveis
 
 | Método | Rota | Acesso | Descrição |
