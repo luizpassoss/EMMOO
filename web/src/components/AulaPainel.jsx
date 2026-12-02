@@ -296,10 +296,11 @@ export default function AulaPainel({ aulaId, onFechar, onConcluido, onAtualizada
 
   function enviar(evento) {
     evento.preventDefault();
-    if (modo === 'remarcar') remarcar();
-    else if (modo === 'registrar') salvarRegistro();
-    else if (modo === 'repor') marcarReposicao();
-    else if (modo === 'avisar') avisarFalta();
+    // Cada ação trata os próprios erros (mostra no painel): "void" deixa claro que não há o que esperar aqui.
+    if (modo === 'remarcar') void remarcar();
+    else if (modo === 'registrar') void salvarRegistro();
+    else if (modo === 'repor') void marcarReposicao();
+    else if (modo === 'avisar') void avisarFalta();
   }
 
   const rotuloAcao = {

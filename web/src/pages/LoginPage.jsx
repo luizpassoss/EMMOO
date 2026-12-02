@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -23,6 +23,10 @@ export default function LoginPage() {
   const [params] = useSearchParams();
   const [conhecida] = useState(() => escolaInicial(params.get('escola')));
   const [continuarNaAtual, setContinuarNaAtual] = useState(false);
+  // Ao trocar de escola (clique em "Trocar"), o campo aparece já com o cursor — sem autoFocus, que agiria também
+  // ao abrir a página.
+  const campoEscola = useRef(null);
+  const [focarEscola, setFocarEscola] = useState(false);
   const [escola, setEscola] = useState(conhecida?.codigo ?? '');
   const [trocandoEscola, setTrocandoEscola] = useState(!conhecida);
   const [identificador, setIdentificador] = useState('');
@@ -39,6 +43,10 @@ export default function LoginPage() {
 
   // Após o login, volta para a página que o usuário tentou acessar.
   const destino = location.state?.from?.pathname ?? '/';
+
+  useEffect(() => {
+    if (focarEscola && trocandoEscola) campoEscola.current?.focus();
+  }, [focarEscola, trocandoEscola]);
 
   // O link para cadastrar uma escola só aparece quando a API aceita cadastros (CADASTRO_ESCOLAS); o "esqueci minha
   // senha" leva à recuperação por e-mail quando a API tem e-mail configurado — sem ele, orienta a pedir à coordenação.
@@ -67,7 +75,10 @@ export default function LoginPage() {
       // Com campos vazios, a API diz quais faltam ("Informe a senha."); é mais útil que "Dados inválidos."
       const faltando = e.details?.map((detalhe) => detalhe.mensagem).join(' ');
       setErro(faltando || e.message || 'Não foi possível entrar.');
-      if (e.details?.some((detalhe) => detalhe.campo === 'escola')) setTrocandoEscola(true);
+      if (e.details?.some((detalhe) => detalhe.campo === 'escola')) {
+        setTrocandoEscola(true);
+        setFocarEscola(Boolean(conhecida));
+      }
       setEnviando(false);
     }
   }
@@ -125,7 +136,7 @@ export default function LoginPage() {
                 autoCorrect="off"
                 spellCheck={false}
                 placeholder="Código da escola"
-                autoFocus={Boolean(conhecida)}
+                ref={campoEscola}
                 onFocus={(e) => e.target.select()}
                 value={escola}
                 onChange={(e) => setEscola(e.target.value)}
@@ -143,7 +154,10 @@ export default function LoginPage() {
                 <strong>{conhecida.nome ?? conhecida.codigo}</strong>
               </span>
             </span>
-            <button type="button" className="botao-link" onClick={() => setTrocandoEscola(true)}>
+            <button type="button" className="botao-link" onClick={() => {
+                setTrocandoEscola(true);
+                setFocarEscola(true);
+              }}>
               Trocar
             </button>
           </div>

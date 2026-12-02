@@ -161,9 +161,13 @@ describe('tratamento de erros', () => {
     errorHandler(new Error('falha interna'), { method: 'GET', originalUrl: '/api/alunos?busca=ana' }, res, () => {});
     assert.equal(res.statusCode, 500);
     assert.equal(res.body.error.message, 'Erro interno do servidor.');
-    assert.deepEqual(logs.slice(antes), ['[erro] GET /api/alunos']); // sem a query string
+    assert.deepEqual(logs.slice(antes), ['[erro] {"metodo":"GET","rota":"/api/alunos"}']); // sem a query string
     errorHandler(new Error('sem requisição'), {}, criarRespostaFake(), () => {});
-    assert.equal(logs.at(-1), '[erro]');
+    assert.equal(logs.at(-1), '[erro] {"metodo":null,"rota":""}');
+    // Quebra de linha na rota não vira uma linha falsa no log: o JSON a escapa.
+    const quebra = String.fromCharCode(10);
+    errorHandler(new Error('x'), { method: 'GET', originalUrl: `/api/a${quebra}[erro] falso` }, criarRespostaFake(), () => {});
+    assert.ok(!logs.at(-1).includes(quebra));
   });
   it('responde 503 quando o banco de dados está fora do ar', () => {
     const erros = [

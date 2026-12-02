@@ -326,7 +326,8 @@ teste. No CI, eles rodam depois dos testes da API e do front, e o deploy só aco
   os dois ficam como artefatos da execução (**cobertura-api** e **cobertura-web**, 14 dias) — dá para baixar e abrir.
 - **SonarCloud** ([sonar-project.properties](sonar-project.properties), job **Análise estática (SonarCloud)**): bugs,
   vulnerabilidades, pontos de segurança, código duplicado e a cobertura dos dois projetos, a cada push e pull request.
-  O job espera o **Quality Gate**: reprovado, ele fica vermelho. Além dele, o ESLint (API e front) já barra o merge e o
+  Depois da análise, o job confere o **Quality Gate**: reprovado, ele fica vermelho e lista as condições que falharam
+  (na primeira análise, sem código novo para comparar, o resultado é "NONE" e o job passa com um aviso). Além dele, o ESLint (API e front) já barra o merge e o
   deploy com qualquer erro.
 - **Ligar o SonarCloud** (uma vez):
   1. Em https://sonarcloud.io, **Log in with GitHub** com a conta `luizpassoss`.

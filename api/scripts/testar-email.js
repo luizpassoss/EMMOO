@@ -11,12 +11,11 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadEnv } from '../src/config/env.js';
 import { createMailer } from '../src/infra/email/mailer.js';
-
-const PADRAO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { emailValido } from '../src/shared/texto.js';
 
 /** Verifica o login e envia o teste; devolve o que mostrar. */
 export async function testarEmail(mailer, { para, remetente, escola = 'EMMOO', agora = new Date() }) {
-  if (!PADRAO_EMAIL.test(para ?? '')) throw new Error('Informe para quem mandar o teste: --para alguem@exemplo.com');
+  if (!emailValido(para ?? '')) throw new Error('Informe para quem mandar o teste: --para alguem@exemplo.com');
   if (!mailer.configurado) throw new Error('SMTP_URL não está definido na API: o e-mail está desligado.');
   try {
     await mailer.verificar();

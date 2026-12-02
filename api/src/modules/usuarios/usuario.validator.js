@@ -1,8 +1,8 @@
+import { emailValido } from '../../shared/texto.js';
 import { isNonEmptyString, isVazio } from '../../shared/validation.js';
 
 export const PAPEIS = ['coordenacao', 'professor', 'responsavel'];
 export const SENHA_MINIMA = 6;
-const PADRAO_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PADRAO_LOGIN = /^[a-z0-9._-]{3,40}$/; // sem "@": o login decide entre usuário e e-mail por ele
 
 /**
@@ -13,7 +13,7 @@ export function validarAcesso(input = {}, { exigirSenha = true } = {}) {
   const erros = [];
   if (!isNonEmptyString(input.nome, 2)) erros.push({ campo: 'nome', mensagem: 'Informe o nome (mínimo 2 caracteres).' });
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
-  if (!PADRAO_EMAIL.test(email)) erros.push({ campo: 'email', mensagem: 'Informe um e-mail válido.' });
+  if (!emailValido(email)) erros.push({ campo: 'email', mensagem: 'Informe um e-mail válido.' });
   const login = isVazio(input.login) ? null : String(input.login).trim().toLowerCase() || null;
   if (login !== null && !PADRAO_LOGIN.test(login)) {
     erros.push({ campo: 'login', mensagem: 'Use de 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado.' });

@@ -8,6 +8,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from '../../shared/errors.js';
+import { semBarrasNoFim } from '../../shared/texto.js';
 import { assertValid } from '../../shared/validation.js';
 import { SENHA_MINIMA } from '../usuarios/usuario.validator.js';
 
@@ -135,7 +136,7 @@ export function createAuthService({
   }
 
   function mensagemDeRedefinicao(usuario, escola, token) {
-    const link = `${appUrl.replace(/\/+$/, '')}/redefinir-senha?token=${token}`;
+    const link = `${semBarrasNoFim(appUrl)}/redefinir-senha?token=${token}`;
     return {
       para: usuario.email,
       assunto: `Redefinição de senha — ${escola.nome}`,

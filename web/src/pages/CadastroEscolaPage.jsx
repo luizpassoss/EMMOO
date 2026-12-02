@@ -17,9 +17,11 @@ export function sugerirCodigo(nome) {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .split('-') // sem hífen nas pontas, sem regex que volta atrás: as sequências já viraram um hífen só
+    .filter(Boolean)
+    .join('-')
     .slice(0, 40)
-    .replace(/-+$/, '');
+    .replace(/-$/, ''); // o corte em 40 pode deixar um hífen no fim (um só)
 }
 
 const PADRAO_CODIGO = /^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/; // a mesma regra da API

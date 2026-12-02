@@ -84,7 +84,7 @@ export function createFeriadoService({ feriados, aulas, alunos, hoje = hojeISO, 
       }
       let criados = 0;
       let aulasCanceladas = 0;
-      for (const data of escolhidos.sort()) {
+      for (const data of [...escolhidos].sort((a, b) => a.localeCompare(b))) {
         const feriado = porInicio.get(data);
         if (feriado.passado || feriado.jaCadastrado) continue;
         const criado = await criar({ descricao: feriado.descricao, inicio: feriado.inicio, fim: feriado.fim });

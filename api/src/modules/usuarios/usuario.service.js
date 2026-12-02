@@ -34,7 +34,7 @@ export function createUsuarioService({ usuarios, passwordHasher, horarios }) {
     async criar(input = {}) {
       const { erros, dados } = validarUsuario(input, { exigirSenha: true });
       // A grade é validada antes de criar o acesso: nada é gravado se ela estiver errada.
-      const grade = input.papel === 'professor' && input.horarios && aplicarGrade ? validarGrade(input.horarios) : null;
+      const grade = input.papel === 'professor' && input.horarios && aplicarGrade !== null ? validarGrade(input.horarios) : null;
       assertValid([...erros, ...(grade?.erros ?? []).map((erro) => ({ ...erro, campo: `horarios.${erro.campo}` }))]);
       const { senha, ...resto } = dados;
       const criado = await usuarios.create({ ...resto, senhaHash: await passwordHasher.hash(senha) });

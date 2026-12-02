@@ -500,7 +500,7 @@ function Confirmacao({ titulo, mensagem, acao, perigo, opcao, onResponder }) {
   }, [onResponder]);
 
   return (
-    <div className="confirmacao-fundo" onClick={() => onResponder(false)}>
+    <div className="confirmacao-fundo" role="presentation" onClick={() => onResponder(false)}>
       <div
         ref={caixaRef}
         className="confirmacao"

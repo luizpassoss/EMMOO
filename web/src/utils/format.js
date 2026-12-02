@@ -85,7 +85,8 @@ export function formatarContato(valor) {
  */
 export function linkDoContato(valor) {
   const texto = String(valor ?? '').trim();
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(texto)) return `mailto:${texto}`;
+  // As partes do domínio não têm ponto: nenhum trecho casa de dois jeitos, e a regex não volta atrás (tempo linear).
+  if (/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(texto)) return `mailto:${texto}`;
   if (!/^[\d\s()+.-]+$/.test(texto)) return null;
   const digitos = texto.replace(/\D/g, '');
   if (digitos.length === 10 || digitos.length === 11) return `tel:+55${digitos}`;

@@ -42,7 +42,9 @@ const paraArquivo = (texto) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .split('-')
+    .filter(Boolean)
+    .join('-');
 /** Data de matrícula: o dia (no fuso do servidor) em que o aluno foi cadastrado. */
 const matriculaDe = (aluno) => hojeISO(new Date(aluno.criadoEm));
 

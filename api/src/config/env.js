@@ -1,3 +1,5 @@
+import { semBarrasNoFim } from '../shared/texto.js';
+
 export const DEV_JWT_SECRET = 'dev-secret-altere-em-producao';
 /** Segredos que aparecem no repositório (código, .env.example, docker-compose): públicos, nunca valem em produção. */
 const SEGREDOS_DE_EXEMPLO = [DEV_JWT_SECRET, 'troque-este-segredo-em-producao'];
@@ -66,10 +68,7 @@ export function loadEnv(source = process.env) {
   if (nodeEnv === 'production' && !source.APP_URL) {
     throw new Error('Defina APP_URL em produção: o endereço público do sistema, ex.: https://emmoo.escola.com.br');
   }
-  const appUrl = (source.APP_URL || corsOrigin.find((origem) => ENDERECO.test(origem)) || 'http://localhost:5173').replace(
-    /\/+$/,
-    '',
-  );
+  const appUrl = semBarrasNoFim(source.APP_URL || corsOrigin.find((origem) => ENDERECO.test(origem)) || 'http://localhost:5173');
 
   return {
     nodeEnv,

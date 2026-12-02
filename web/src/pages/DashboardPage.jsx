@@ -257,7 +257,7 @@ export default function DashboardPage() {
         if (ativo) setErro(e.message);
       }
     }
-    carregar();
+    void carregar(); // trata os próprios erros
     return () => {
       ativo = false;
     };

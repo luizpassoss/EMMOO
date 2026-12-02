@@ -94,13 +94,36 @@ jobs:
           sed -i -E 's#^SF:([^/])#SF:api/\1#' api/coverage/lcov.info
           sed -i -E 's#^SF:([^/])#SF:web/\1#' web/coverage/lcov.info
           grep -m2 '^SF:' api/coverage/lcov.info web/coverage/lcov.info
-      - name: Análise do SonarCloud (espera o Quality Gate)
+      - name: Análise do SonarCloud
         if: env.SONAR_TOKEN != ''
         uses: SonarSource/sonarqube-scan-action@v5
         env:
           SONAR_HOST_URL: https://sonarcloud.io
-        with:
-          args: -Dsonar.qualitygate.wait=true
+      # O resultado do Quality Gate desta análise: ERROR reprova o job (com as condições que falharam); OK passa; NONE
+      # (primeira análise, ainda sem "código novo" para comparar) passa com um aviso.
+      - name: Quality Gate
+        if: env.SONAR_TOKEN != ''
+        run: |
+          TAREFA=$(grep '^ceTaskId=' .scannerwork/report-task.txt | cut -d= -f2)
+          for i in $(seq 1 60); do
+            SITUACAO=$(curl -s -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/ce/task?id=$TAREFA" | jq -r '.task.status')
+            case "$SITUACAO" in SUCCESS|FAILED|CANCELED) break ;; esac
+            sleep 5
+          done
+          [ "$SITUACAO" = "SUCCESS" ] || { echo "::error::O SonarCloud não processou a análise ($SITUACAO)."; exit 1; }
+          ANALISE=$(curl -s -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/ce/task?id=$TAREFA" | jq -r '.task.analysisId')
+          RESULTADO=$(curl -s -u "$SONAR_TOKEN:" "https://sonarcloud.io/api/qualitygates/project_status?analysisId=$ANALISE")
+          STATUS=$(echo "$RESULTADO" | jq -r '.projectStatus.status')
+          echo "Quality Gate: $STATUS (https://sonarcloud.io/summary/new_code?id=luizpassoss_EMMOO)"
+          case "$STATUS" in
+            OK) ;;
+            NONE) echo "::notice::Quality Gate sem condições a avaliar (primeira análise: ainda não há código novo)." ;;
+            *)
+              echo "$RESULTADO" | jq -r '.projectStatus.conditions[] | select(.status == "ERROR") | "  \(.metricKey): \(.actualValue) (limite \(.comparator) \(.errorThreshold))"'
+              echo "::error::Quality Gate reprovado no SonarCloud."
+              exit 1
+              ;;
+          esac
 
   # O sistema inteiro num navegador de verdade (computador e celular): a API em memória entrega o front construído,
   # como em produção. Login, permissões, o caminho de um aluno novo até o recibo, falta com reposição e todas as páginas.

@@ -433,14 +433,15 @@ function PainelDaMensalidade({ mensalidade, onFechar, onPago, onConcluido }) {
 
   function enviar(evento) {
     evento.preventDefault();
-    if (modo === 'paga') executar(() => baixarRecibo(mensalidade));
+    // executar trata os erros (mostra no painel): "void" deixa claro que não há o que esperar aqui.
+    if (modo === 'paga') void executar(() => baixarRecibo(mensalidade));
     else if (modo === 'pagar') {
-      executar(async () => {
+      void executar(async () => {
         await api.patch(`/mensalidades/${mensalidade.id}/pagamento`, form);
         await onPago(`Pagamento de ${referencia} registrado. O recibo já pode ser baixado.`);
       });
     } else if (modo === 'ajustar') {
-      executar(async () => {
+      void executar(async () => {
         const valor = String(ajuste.valor).trim().replace(',', '.');
         const atualizada = await api.patch(`/mensalidades/${mensalidade.id}/valor`, { valor, motivo: ajuste.motivo.trim() });
         await onConcluido(
@@ -450,12 +451,12 @@ function PainelDaMensalidade({ mensalidade, onFechar, onPago, onConcluido }) {
         );
       });
     } else if (modo === 'cancelar') {
-      executar(async () => {
+      void executar(async () => {
         await api.patch(`/mensalidades/${mensalidade.id}/cancelar`, { motivo: motivoCancelamento.trim() });
         await onConcluido(`Cobrança de ${referencia} cancelada: ela não conta mais nos totais nem gera alertas.`);
       });
     } else if (modo === 'cancelada') {
-      executar(async () => {
+      void executar(async () => {
         const reaberta = await api.patch(`/mensalidades/${mensalidade.id}/reabrir`);
         await onConcluido(
           `Cobrança de ${referencia} reaberta${reaberta.status === 'atrasada' ? ': já venceu e aparece como atrasada' : ''}.`,
