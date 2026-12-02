@@ -80,17 +80,17 @@ test.describe('coordenação: o caminho completo de um aluno novo', () => {
     await instrumentos.press('Enter'); // adiciona, sem enviar o formulário
     await expect(painel.getByRole('list', { name: 'Instrumentos escolhidos' })).toHaveText('Saxofone');
 
-    // Segunda a sexta à tarde (a sugestão) e, num segundo período, sábado de manhã com aulas de 1 hora.
+    // Segunda a sexta à tarde (a sugestão) e o sábado, diferente: de manhã, com aulas de 1 hora.
     const grade = painel.getByRole('region', { name: 'Horários de atendimento' });
-    await grade.getByRole('button', { name: 'Adicionar período' }).click();
-    const sabado = grade.getByRole('group', { name: 'Período 2' });
-    await expect(sabado.getByRole('checkbox', { name: 'Sábado' })).toBeChecked();
+    await grade.getByRole('checkbox', { name: 'Sábado' }).check();
+    const sabado = grade.getByRole('group', { name: 'Sábado', exact: true });
+    await expect(sabado.getByLabel('Das')).toHaveValue('08:00');
     await sabado.getByLabel('Cada aula').selectOption('60');
-    await expect(grade.getByText('Ao todo, 29 horários na semana.')).toBeVisible();
+    await expect(grade.getByText('Ao todo, 29 horários de atendimento na semana.')).toBeVisible();
     await painel.getByRole('button', { name: 'Criar acesso' }).click();
     await expect(page.getByRole('status')).toContainText(`Acesso de ${nome} criado, com 29 horários de atendimento.`);
 
-    // A lista mostra o instrumento; a edição, o telefone e os horários por período.
+    // A lista mostra o instrumento; a edição, o telefone e o resumo dos horários (os dias iguais numa linha só).
     const linha = page.getByRole('button', { name: new RegExp(nome) });
     await expect(linha).toContainText('Saxofone');
     await linha.click();
@@ -103,7 +103,7 @@ test.describe('coordenação: o caminho completo de um aluno novo', () => {
 
     // O sábado passa para a tarde: a grade nova substitui a anterior ao salvar.
     await horarios.getByRole('button', { name: 'Alterar horários' }).click();
-    const sabadoNaEdicao = horarios.getByRole('group', { name: 'Período 2' });
+    const sabadoNaEdicao = horarios.getByRole('group', { name: 'Sábado', exact: true });
     await sabadoNaEdicao.getByLabel('Das').fill('13:00');
     await sabadoNaEdicao.getByLabel('Até').fill('17:00');
     await edicao.getByRole('button', { name: 'Salvar alterações' }).click();

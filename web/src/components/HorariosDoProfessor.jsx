@@ -3,11 +3,14 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { plural } from '../utils/format.js';
 import { Carregando } from './Estrutura.jsx';
-import GradeDeHorarios, { gradeDosHorarios, horasDaFaixa, nomeDosDias, novaGrade } from './GradeDeHorarios.jsx';
+import GradeDeHorarios, { faixasDaGrade, gradeDosHorarios, horasDaFaixa, nomeDosDias, novaGrade } from './GradeDeHorarios.jsx';
 
-/** Os horários que o professor tem, um período por linha: "Seg a Sex · 14:00–18:00 · 5 aulas de 45 min por dia". */
+/**
+ * Os horários que o professor tem, os dias com o mesmo horário numa linha só:
+ * "Seg a Sex · 14:00–18:00 · 5 aulas de 45 min por dia" e, embaixo, "Sáb · 08:00–12:00 · 4 aulas de 60 min".
+ */
 export function ResumoDaGrade({ horarios }) {
-  const { faixas } = gradeDosHorarios(horarios);
+  const faixas = faixasDaGrade(gradeDosHorarios(horarios));
   return (
     <div className="resumo-horarios">
       <ul className="resumo-grade">
@@ -33,7 +36,7 @@ export function ResumoDaGrade({ horarios }) {
 
 /**
  * RF04 — horários de atendimento de um professor, na edição do acesso dele: o resumo do que existe e, em
- * "Alterar horários", a grade em períodos já preenchida com o que ele tem. A grade nova substitui a atual quando a
+ * "Alterar horários", a semana dia a dia já preenchida com o que ele tem. A grade nova substitui a atual quando a
  * coordenação salva o formulário (`grade` e `onChange` vêm da página). Ajustes horário a horário ficam na Agenda.
  * `onEditar(grade, base)`: abre a edição; `base` é a grade atual (null se o professor não tem horários).
  */

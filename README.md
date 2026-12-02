@@ -213,11 +213,14 @@ Todos na escola de código **`emmoo`** (campo "Escola" do login — depois do pr
 - **Fim da série de aulas:** no Início, **Alunos para agendar** lista quem está sem aula marcada ou com a última nas
   próximas 2 semanas; tocar abre o agendamento já preenchido com o mesmo professor, dia da semana e horário, por 12
   semanas.
-- **Professor novo já com horários:** ao criar o acesso de um professor em **Usuários**, a coordenação define os dias
-  e o período de atendimento (sugestão: segunda a sexta, das 14:00 às 18:00, aulas de 45 min) e os horários são
-  criados junto — o agendamento passa a sugerir os horários livres dele na hora. Para quem já existe, a edição do
-  professor mostra o resumo dos horários e permite gerar mais (sem duplicar os que já existem); ajustes um a um ficam
-  na **Agenda**. Sem horários, o agendamento avisa e leva até a configuração.
+- **Professor novo já com horários:** ao criar o acesso de um professor em **Usuários**, a coordenação define a
+  semana de atendimento dia a dia (sugestão: segunda a sexta, das 14:00 às 18:00, aulas de 45 min) e os horários são
+  criados junto — o agendamento passa a sugerir os horários livres dele na hora. Cada dia liga e desliga e tem os seus
+  horários (até três: manhã, tarde e noite), com a duração das aulas: o sábado pode ser de manhã com aulas de 1 hora,
+  a sexta só à noite. "Copiar para…" repete os horários de um dia em outros (atalhos: dias úteis, fim de semana,
+  todos); ligar um dia já sugere os horários do vizinho (no fim de semana, a manhã). Para quem já existe, a edição do
+  professor mostra o resumo dos horários e abre a mesma semana já preenchida; o professor edita a dele na **Agenda**.
+  Sem horários, o agendamento avisa e leva até a configuração.
 
 ### Mensalidades automáticas e alertas por e-mail
 
@@ -477,11 +480,12 @@ Navegador ──HTTPS──► CloudFront ──► EC2 em São Paulo: Nginx (pr
   bloqueia o período), relatório do mês por professor (base para o pagamento da equipe) e ficha do aluno com data de
   nascimento, idade, observações da equipe e aniversariantes do mês no Início
 - [x] Troca de professor de uma aula ou da aula semanal inteira (também depois de desativar um professor), "Minha
-  conta" com nome, e-mail e telefone, a grade em períodos também para o próprio professor (na Agenda) e atalhos para o
+  conta" com nome, e-mail e telefone, a grade de atendimento também para o próprio professor (na Agenda) e atalhos para o
   WhatsApp com a mensagem pronta (lembrete de mensalidade, aviso sobre a aula, contato do aluno e da equipe)
 - [x] Cadastro de professores com telefone, instrumentos que ensina (o agendamento sugere primeiro quem ensina o
-  instrumento do aluno) e horários de atendimento em períodos — ex.: segunda a sexta à tarde e sábado de manhã —,
-  alteráveis depois a partir da grade atual; lista de usuários com filtro por perfil e busca
+  instrumento do aluno) e horários de atendimento dia a dia — cada dia com os seus horários (o sábado diferente da
+  semana), cópia de um dia para outros —, alteráveis depois a partir da grade atual; lista de usuários com filtro por
+  perfil e busca
 - [x] Agenda do professor e horários disponíveis (RF04–RF05): horários de atendimento, vagas livres, agendamento
   semanal com bloqueio de conflitos (RN09/RN10) e agenda por papel no front (celular e desktop), de hoje em diante,
   em janelas de 7 dias — aulas canceladas e as que já terminaram não aparecem

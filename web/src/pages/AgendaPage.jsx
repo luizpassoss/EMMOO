@@ -82,9 +82,10 @@ export default function AgendaPage() {
   // /agenda?professor=5 já abre filtrada, com os horários de atendimento dele (link vindo de Usuários).
   const [params, setParams] = useSearchParams();
   const [professorFiltro, setProfessorFiltro] = useState(() => (/^\d+$/.test(params.get('professor') ?? '') ? params.get('professor') : ''));
-  const [aulas, setAulas] = useState([]);
-  const [feriados, setFeriados] = useState([]); // feriados e recessos que tocam a semana
-  const [ausencias, setAusencias] = useState([]); // ausências de professores na semana (escola)
+  // A janela na tela: a semana e o que há nela (aulas, feriados e recessos, ausências de professores e se alguém atende
+  // no domingo), trocada de uma vez quando tudo da semana nova chega. Enquanto isso, a anterior continua (apagada), sem
+  // a página pular.
+  const [janela, setJanela] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
   const [versao, setVersao] = useState(0); // incrementar = recarregar a semana
@@ -116,27 +117,25 @@ export default function AgendaPage() {
     setErro('');
     const periodo = `inicio=${semana}&fim=${somarDias(semana, 6)}`;
     const filtro = professorFiltro ? `&professorId=${professorFiltro}` : '';
-    // Os feriados só enfeitam a semana: se não vierem, a agenda aparece mesmo assim.
-    api
-      .get(`/feriados?${periodo}`)
-      .then((lista) => ativo && setFeriados(lista))
-      .catch(() => ativo && setFeriados([]));
-    // As ausências dos professores também só informam (a família não as vê; o professor, só as dele).
-    if (ehCoordenacao || ehProfessor) {
-      api
-        .get(`/ausencias?${periodo}${filtro}`)
-        .then((lista) => ativo && setAusencias(lista))
-        .catch(() => ativo && setAusencias([]));
-    }
-    api
-      .get(`/aulas?${periodo}${filtro}`)
-      .then((lista) => ativo && setAulas(lista))
-      .catch((e) => {
-        if (!ativo) return;
-        setAulas([]);
-        setErro(e.message);
-      })
-      .finally(() => ativo && setCarregando(false));
+    const semNada = () => [];
+    Promise.all([
+      api.get(`/aulas?${periodo}${filtro}`).catch((e) => {
+        if (ativo) setErro(e.message);
+        return [];
+      }),
+      // Os feriados e as ausências dos professores só informam: se não vierem, a agenda aparece mesmo assim.
+      api.get(`/feriados?${periodo}`).catch(semNada),
+      // A família não vê as ausências; o professor, só as dele.
+      ehCoordenacao || ehProfessor ? api.get(`/ausencias?${periodo}${filtro}`).catch(semNada) : [],
+      // Os horários de atendimento dizem se o domingo entra na semana (alguém atende nele).
+      ehCoordenacao || ehProfessor
+        ? api.get(`/horarios${professorFiltro ? `?professorId=${professorFiltro}` : ''}`).catch(semNada)
+        : [],
+    ]).then(([aulas, feriados, ausencias, horarios]) => {
+      if (!ativo) return;
+      setJanela({ semana, aulas, feriados, ausencias, domingo: horarios.some((horario) => horario.diaSemana === 0) });
+      setCarregando(false);
+    });
     return () => {
       ativo = false;
     };
@@ -153,14 +152,16 @@ export default function AgendaPage() {
     };
   }, [ehCoordenacao]);
 
+  const { aulas = [], feriados = [], ausencias = [], domingo = false } = janela ?? {};
+  const naTela = janela?.semana ?? semana; // a semana mostrada (a pedida, quando chegar)
   const aulasPorDia = new Map();
   // A API não manda aula cancelada; a que já terminou também sai — o calendário mostra só o que vem pela frente
   // (a que está em andamento continua até acabar).
   for (const aula of aulas.filter((item) => !aulaJaTerminou(item, hoje, hora))) {
     aulasPorDia.set(aula.data, [...(aulasPorDia.get(aula.data) ?? []), aula]);
   }
-  // Os 7 dias a partir do início da janela; domingo só aparece quando tem aula.
-  const dias = diasDaSemana(semana).filter((dia) => diaDaSemana(dia) !== 0 || aulasPorDia.has(dia));
+  // Os 7 dias a partir do início da janela; domingo só aparece quando tem aula ou alguém atende nele.
+  const dias = diasDaSemana(naTela).filter((dia) => diaDaSemana(dia) !== 0 || domingo || aulasPorDia.has(dia));
   const podeCancelar = (aula) =>
     (ehCoordenacao || ehProfessor) && aula.status === 'agendada' && aindaNaoComecou(aula, hoje, hora);
   const feriadoDoDia = (dia) => feriados.find((feriado) => feriado.inicio <= dia && dia <= feriado.fim);
@@ -203,6 +204,8 @@ export default function AgendaPage() {
       );
     }
   }
+
+  const recarregar = () => setVersao((atual) => atual + 1); // a mesma semana de novo (algo nela mudou)
 
   /** Anda até a janela que começa em `inicio`, deslizando no sentido do movimento. */
   function irParaJanela(inicio) {
@@ -279,11 +282,10 @@ export default function AgendaPage() {
           >
             <Icone nome="proximo" tamanho={18} />
           </button>
-          {semana !== hoje && (
-            <button type="button" className="botao botao-fantasma" onClick={() => irParaJanela(hoje)}>
-              Hoje
-            </button>
-          )}
+          {/* Sempre no lugar (desativado na semana de hoje): as setas não mudam de posição ao andar. */}
+          <button type="button" className="botao botao-fantasma" disabled={semana === hoje} onClick={() => irParaJanela(hoje)}>
+            Hoje
+          </button>
         </div>
         {ehCoordenacao && listas && (
           <select
@@ -302,14 +304,14 @@ export default function AgendaPage() {
         )}
       </div>
 
-      {carregando && aulas.length === 0 ? (
+      {janela === null ? (
         <div className="card">
           <Carregando linhas={5} />
         </div>
       ) : (
         <div className="card calendario" aria-busy={carregando}>
           {/* No celular, a janela num relance: o ponto marca o dia com aula; tocar leva até ele. */}
-          <nav key={`faixa-${semana}`} className={`tira-dias${direcao ? ` entra-${direcao}` : ''}`} aria-label="Dias desta janela">
+          <nav key={`faixa-${naTela}`} className={`tira-dias${direcao ? ` entra-${direcao}` : ''}`} aria-label="Dias desta janela">
             {dias.map((dia) => {
               const quantas = aulasPorDia.get(dia)?.length ?? 0;
               const feriado = feriadoDoDia(dia);
@@ -331,7 +333,7 @@ export default function AgendaPage() {
               );
             })}
           </nav>
-          <div key={semana} className={`semana${direcao ? ` entra-${direcao}` : ''}`}>
+          <div key={naTela} className={`semana${direcao ? ` entra-${direcao}` : ''}`}>
             {dias.map((dia) => {
               const doDia = aulasPorDia.get(dia) ?? [];
               const ehHoje = dia === hoje;
@@ -416,17 +418,13 @@ export default function AgendaPage() {
         </div>
       )}
 
-      {ehCoordenacao && professorFiltro && <HorariosDisponiveis key={professorFiltro} professorId={Number(professorFiltro)} />}
-      {/* No fim da agenda, recolhidos: o dia a dia é a semana; feriados e horários se ajustam de vez em quando. */}
-      {ehProfessor && <HorariosDisponiveis recolhivel />}
-      {ehCoordenacao && <FeriadosDaEscola recolhivel onAlterado={() => setVersao((atual) => atual + 1)} />}
-      {ehCoordenacao && (
-        <AusenciasDosProfessores
-          recolhivel
-          professores={listas?.professores ?? []}
-          onAlterado={() => setVersao((atual) => atual + 1)}
-        />
+      {ehCoordenacao && professorFiltro && (
+        <HorariosDisponiveis key={professorFiltro} professorId={Number(professorFiltro)} onAlterado={recarregar} />
       )}
+      {/* No fim da agenda, recolhidos: o dia a dia é a semana; feriados e horários se ajustam de vez em quando. */}
+      {ehProfessor && <HorariosDisponiveis recolhivel onAlterado={recarregar} />}
+      {ehCoordenacao && <FeriadosDaEscola recolhivel onAlterado={recarregar} />}
+      {ehCoordenacao && <AusenciasDosProfessores recolhivel professores={listas?.professores ?? []} onAlterado={recarregar} />}
       {detalhe !== null && /^\d+$/.test(detalhe) && (
         <AulaPainel
           key={detalhe}

@@ -160,7 +160,8 @@ describe('AgendaPage — coordenação', () => {
   it('anda de 7 em 7 dias a partir de hoje e não volta para antes de hoje', async () => {
     renderizar('coordenacao');
     await screen.findByText('Ana Beatriz');
-    expect(screen.queryByRole('button', { name: 'Hoje' })).not.toBeInTheDocument();
+    // "Hoje" fica sempre no lugar (desativado na semana de hoje): as setas não mudam de posição ao andar.
+    expect(screen.getByRole('button', { name: 'Hoje' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Semana anterior' })).toBeDisabled(); // a agenda começa hoje
 
     fireEvent.click(screen.getByRole('button', { name: 'Próxima semana' }));
@@ -172,8 +173,55 @@ describe('AgendaPage — coordenação', () => {
     expect(await screen.findByText('5 – 11 out 2026')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Próxima semana' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Hoje' }));
+    expect(screen.getByRole('button', { name: 'Hoje' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Hoje' }));
     expect(await screen.findByText('5 – 11 out 2026')).toBeInTheDocument();
+  });
+
+  it('a semana atual continua na tela (apagada) até a nova chegar inteira: a página não pula', async () => {
+    let liberar;
+    simularRotas({
+      // A próxima semana demora; a de hoje vem na hora.
+      '/aulas': (caminho) =>
+        caminho.includes('inicio=2026-10-12') ? new Promise((resolver) => (liberar = () => resolver([]))) : AULAS,
+      '/feriados': (caminho) =>
+        caminho.includes('inicio=2026-10-12') ? [{ id: 1, descricao: 'Recesso', inicio: '2026-10-12', fim: '2026-10-12' }] : [],
+      '/ausencias': [],
+      '/horarios': [],
+      '/alunos': [],
+      '/usuarios': [{ id: 2, nome: 'Luiz' }],
+      '/planos': [],
+    });
+    renderizar('coordenacao');
+    await screen.findByText('Ana Beatriz');
+    fireEvent.click(screen.getByRole('button', { name: 'Próxima semana' }));
+    expect(screen.getByText('12 – 18 out 2026')).toBeInTheDocument(); // o rótulo já anda
+    await waitFor(() => expect(document.querySelector('.calendario')).toHaveAttribute('aria-busy', 'true'));
+    // Sem trocar o calendário pelo "carregando" (que tem outra altura) e sem misturar as semanas.
+    expect(screen.queryByText('Carregando…')).not.toBeInTheDocument();
+    expect(screen.getByText('Ana Beatriz')).toBeInTheDocument();
+    expect(screen.queryByText('Recesso · sem aula')).not.toBeInTheDocument();
+
+    liberar();
+    expect(await screen.findByText('Recesso · sem aula')).toBeInTheDocument(); // a semana nova, inteira, de uma vez
+    expect(screen.queryByText('Ana Beatriz')).not.toBeInTheDocument();
+    expect(document.querySelector('.calendario')).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it('o domingo entra na semana quando alguém atende nele, mesmo sem aula', async () => {
+    simularRotas({
+      '/aulas': [],
+      '/feriados': [],
+      '/ausencias': [],
+      '/horarios': [{ id: 3, diaSemana: 0, horaInicio: '09:00', duracaoMin: 60 }],
+      '/alunos': [],
+      '/usuarios': [{ id: 2, nome: 'Luiz' }],
+      '/planos': [],
+    });
+    renderizar('coordenacao');
+    expect(await screen.findByRole('heading', { name: 'Domingo, 11/10' })).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/horarios');
+    expect(screen.getByRole('button', { name: 'Agendar aula em Domingo, 11/10' })).toBeInTheDocument();
   });
 
   it('a nova janela entra deslizando do lado para onde se andou', async () => {
@@ -563,18 +611,16 @@ describe('AgendaPage — professor e responsável', () => {
     expect(api.get).toHaveBeenCalledWith('/horarios');
     fireEvent.click(titulo);
     expect(await screen.findByRole('button', { name: 'Remover Segunda 14:00' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Editar horários' })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Início'), { target: { value: '09:00' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar horário' }));
-    await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith('/horarios', { diaSemana: 1, horaInicio: '09:00', duracaoMin: 45 }),
-    );
-
+    const pedidos = api.get.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Remover Segunda 14:00' }));
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/horarios/1'));
+    // A agenda confere de novo a semana (o domingo pode ter deixado de ter atendimento).
+    await waitFor(() => expect(api.get.mock.calls.length).toBeGreaterThan(pedidos + 1));
   });
 
-  it('professor altera a própria grade em períodos: abre com o que tem e, ao salvar, a grade nova substitui a atual', async () => {
+  it('professor edita os próprios horários dia a dia: abre com o que tem, ganha o sábado de manhã e substitui ao salvar', async () => {
     api.post.mockResolvedValue({
       criados: 4,
       removidos: 0,
@@ -587,12 +633,13 @@ describe('AgendaPage — professor e responsável', () => {
     });
     renderizar('professor');
     fireEvent.click(await screen.findByRole('button', { name: /Horários de atendimento.*1 horário/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Alterar em períodos' }));
-    // A grade abre com o horário que ele tem (segunda, 14:00, 45 min) e ganha o sábado de manhã.
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar horários' }));
+    // A grade abre com o horário que ele tem (segunda, 14:00, 45 min) e ganha o sábado de manhã, com aulas de 1 hora.
     expect(screen.getByRole('checkbox', { name: 'Segunda' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Terça' })).not.toBeChecked();
     expect(screen.getByLabelText('Até')).toHaveValue('14:45');
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar período' }));
-    const sabado = screen.getByRole('group', { name: 'Período 2' });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sábado' }));
+    const sabado = screen.getByRole('group', { name: 'Sábado' });
     fireEvent.change(within(sabado).getByLabelText('Cada aula'), { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar horários' }));
     await waitFor(() =>
@@ -611,31 +658,30 @@ describe('AgendaPage — professor e responsável', () => {
     expect(screen.queryByRole('button', { name: 'Salvar horários' })).not.toBeInTheDocument();
   });
 
-  it('erro da grade nova aparece no período; "Voltar" volta à lista sem mudar nada', async () => {
+  it('erro da API aparece no horário do dia; "Voltar" volta à lista sem mudar nada', async () => {
     api.post.mockRejectedValue({
       status: 400,
       message: 'Dados inválidos.',
-      details: [{ campo: 'faixas.0.fim', mensagem: 'O término precisa ser depois do início.' }],
+      details: [{ campo: 'faixas.0.fim', mensagem: 'O término passa do horário da escola.' }],
     });
     renderizar('professor');
     fireEvent.click(await screen.findByRole('button', { name: /Horários de atendimento.*1 horário/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Alterar em períodos' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar horários' }));
     fireEvent.click(screen.getByRole('button', { name: 'Salvar horários' }));
-    expect(await screen.findByText('O término precisa ser depois do início.')).toBeInTheDocument();
+    expect(await screen.findByText('O término passa do horário da escola.')).toBeInTheDocument();
     expect(screen.getByLabelText('Até')).toHaveAttribute('aria-invalid', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
     expect(screen.getByRole('button', { name: 'Remover Segunda 14:00' })).toBeInTheDocument();
   });
 
-  it('mostra erro de validação ao adicionar horário', async () => {
-    api.post.mockRejectedValue({
-      message: 'O horário se sobrepõe a outro já cadastrado.',
-      details: [{ campo: 'horaInicio', mensagem: 'Sobrepõe o horário de segunda-feira às 14:00 (45 min).' }],
-    });
+  it('horário com problema não vai para a API: o aviso diz o dia e o horário fica em vermelho', async () => {
     renderizar('professor');
-    fireEvent.click(await screen.findByRole('button', { name: /Horários de atendimento/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar horário' }));
-    expect(await screen.findByText(/Sobrepõe o horário de segunda-feira/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /Horários de atendimento.*1 horário/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar horários' }));
+    fireEvent.change(screen.getByLabelText('Até'), { target: { value: '13:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar horários' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Segunda: o término precisa ser depois do início.');
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it('responsável só consulta as aulas dos dependentes', async () => {

@@ -31,15 +31,15 @@ test.describe('responsável e professor', () => {
     await expect(page.getByRole('button', { name: /Ana Beatriz/ }).first()).toBeVisible();
   });
 
-  test('o professor acrescenta um período à própria grade e corrige o telefone em Minha conta', async ({ page }, testInfo) => {
+  test('o professor liga o sábado, com horário próprio, e corrige o telefone em Minha conta', async ({ page }, testInfo) => {
     await entrar(page, USUARIOS.professor);
     await page.goto('/agenda');
     await page.getByRole('button', { name: /Horários de atendimento/ }).click();
-    await page.getByRole('button', { name: 'Alterar em períodos' }).click();
-    // A grade abre com o que ele tem (segunda e quarta à tarde) e ganha um período no fim de semana.
-    await expect(page.getByRole('checkbox', { name: 'Segunda' }).first()).toBeChecked();
-    await page.getByRole('button', { name: 'Adicionar período' }).click();
-    await expect(page.getByRole('group', { name: /^Período \d$/ }).last()).toBeVisible();
+    await page.getByRole('button', { name: 'Editar horários' }).click();
+    // A grade abre com o que ele tem (segunda e quarta à tarde) e ganha o sábado de manhã.
+    await expect(page.getByRole('checkbox', { name: 'Segunda' })).toBeChecked();
+    await page.getByRole('checkbox', { name: 'Sábado' }).check();
+    await expect(page.getByRole('group', { name: 'Sábado', exact: true }).getByLabel('Das')).toHaveValue('08:00');
     await page.getByRole('button', { name: 'Salvar horários' }).click();
     await expect(page.getByRole('status')).toContainText('Horários de atendimento:');
 

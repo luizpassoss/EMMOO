@@ -9,6 +9,7 @@ import GradeDeHorarios, {
   GRADE_PADRAO,
   gradeParaApi,
   gradeTemDias,
+  problemaDaGrade,
   resumoDaTroca,
 } from '../components/GradeDeHorarios.jsx';
 import HorariosDoProfessor from '../components/HorariosDoProfessor.jsx';
@@ -143,7 +144,7 @@ export default function UsuariosPage() {
       const troca = await api.post('/horarios/grade', { professorId: editandoId, substituir: true, ...gradeParaApi(gradeEdicao) });
       setAviso(`Dados de ${dados.nome} atualizados. ${resumoDaTroca(troca)}`);
     } catch (e) {
-      setAviso(`Dados de ${dados.nome} atualizados; os horários ainda não. Confira os períodos e salve de novo.`);
+      setAviso(`Dados de ${dados.nome} atualizados; os horários ainda não. Confira os horários e salve de novo.`);
       throw e;
     }
   }
@@ -160,6 +161,13 @@ export default function UsuariosPage() {
 
   async function salvar(evento) {
     evento.preventDefault();
+    // Horário com problema (término antes do início, cruzando outro…) já aparece no dia: nada vai para a API.
+    const gradeQueVai = editandoId ? trocarGrade && gradeEdicao : professor && gradeTemDias(grade) && grade;
+    const problema = gradeQueVai ? problemaDaGrade(gradeQueVai) : null;
+    if (problema) {
+      setErrosForm({ faixas: problema });
+      return;
+    }
     setSalvando(true);
     setErrosForm({});
     const dados = {
@@ -183,7 +191,7 @@ export default function UsuariosPage() {
 
   const editandoASiMesmo = editandoId !== null && editandoId === eu?.id;
   const usuarioEditado = editandoId !== null ? usuarios.find((usuario) => usuario.id === editandoId) : null;
-  const errosDaGradeNoForm = errosDaGrade(errosForm);
+  const errosDaGradeNoForm = errosDaGrade(errosForm, editandoId ? gradeEdicao : grade);
   // Sugestões de instrumentos: além das comuns, os que os professores da escola já ensinam.
   const instrumentosDaEscola = usuarios.flatMap((usuario) => usuario.instrumentos ?? []);
 
@@ -401,7 +409,7 @@ export default function UsuariosPage() {
                 valor={grade}
                 onChange={setGrade}
                 erros={errosDaGradeNoForm}
-                mensagemSemDias="Nenhum dia marcado: o professor fica sem horários por enquanto."
+                mensagemSemDias="Nenhum dia com atendimento: o professor fica sem horários por enquanto."
               />
             </section>
           )}

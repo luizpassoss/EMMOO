@@ -80,22 +80,29 @@ describe('UsuariosPage', () => {
     await screen.findByText('Luiz');
     fireEvent.click(screen.getByRole('button', { name: 'Novo usuário' }));
     expect(screen.getByRole('radio', { name: 'Professor(a)' })).toBeChecked(); // o perfil mais comum
-    // A grade sugerida: segunda a sexta, das 14:00 às 18:00, aulas de 45 minutos.
+    // A grade sugerida: segunda a sexta, das 14:00 às 18:00, aulas de 45 minutos; o fim de semana sem atendimento.
     const grade = screen.getByRole('region', { name: 'Horários de atendimento' });
+    const dia = (nome) => within(grade).getByRole('group', { name: nome });
     expect(within(grade).getByRole('checkbox', { name: 'Segunda' })).toBeChecked();
     expect(within(grade).getByRole('checkbox', { name: 'Sábado' })).not.toBeChecked();
-    expect(within(grade).getByText('5 aulas por dia (14:00, 14:45, 15:30, 16:15 e 17:00) — 25 horários na semana.')).toBeInTheDocument();
-    fireEvent.click(within(grade).getByRole('checkbox', { name: 'Sexta' }));
-    fireEvent.change(within(grade).getByLabelText('Até'), { target: { value: '17:30' } });
-    expect(within(grade).getByText('4 aulas por dia (14:00, 14:45, 15:30 e 16:15) — 16 horários na semana.')).toBeInTheDocument();
+    expect(within(dia('Segunda')).getByText('5 aulas: 14:00, 14:45, 15:30, 16:15 e 17:00')).toBeInTheDocument();
+    expect(within(grade).getByText('Ao todo, 25 horários de atendimento na semana.')).toBeInTheDocument();
 
-    // Outro período: o sábado de manhã já vem sugerido, com a mesma duração de aula.
-    fireEvent.click(within(grade).getByRole('button', { name: 'Adicionar período' }));
-    const sabado = within(grade).getByRole('group', { name: 'Período 2' });
-    expect(within(sabado).getByRole('checkbox', { name: 'Sábado' })).toBeChecked();
-    fireEvent.change(within(sabado).getByLabelText('Cada aula'), { target: { value: '60' } });
-    expect(within(sabado).getByText('4 aulas por dia (08:00, 09:00, 10:00 e 11:00) — 4 horários na semana.')).toBeInTheDocument();
-    expect(within(grade).getByText('Ao todo, 20 horários na semana.')).toBeInTheDocument();
+    // Segunda até 17:30, repetida de terça a quinta (a sexta fica sem atendimento).
+    fireEvent.change(within(dia('Segunda')).getByLabelText('Até'), { target: { value: '17:30' } });
+    expect(within(dia('Segunda')).getByText('4 aulas: 14:00, 14:45, 15:30 e 16:15')).toBeInTheDocument();
+    fireEvent.click(within(dia('Segunda')).getByRole('button', { name: 'Copiar para…' }));
+    const copiar = within(grade).getByRole('group', { name: 'Copiar os horários da segunda para' });
+    fireEvent.click(within(copiar).getByRole('button', { name: 'Dias úteis' }));
+    fireEvent.click(within(copiar).getByRole('checkbox', { name: 'Sexta' }));
+    fireEvent.click(within(copiar).getByRole('button', { name: 'Copiar' }));
+    fireEvent.click(within(grade).getByRole('checkbox', { name: 'Sexta' }));
+
+    // O sábado, diferente: de manhã (a sugestão para o fim de semana), com aulas de 1 hora.
+    fireEvent.click(within(grade).getByRole('checkbox', { name: 'Sábado' }));
+    fireEvent.change(within(dia('Sábado')).getByLabelText('Cada aula'), { target: { value: '60' } });
+    expect(within(dia('Sábado')).getByText('4 aulas: 08:00, 09:00, 10:00 e 11:00')).toBeInTheDocument();
+    expect(within(grade).getByText('Ao todo, 20 horários de atendimento na semana.')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: ' Bia ' } });
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'bia@emmoo.com.br' } });
@@ -135,19 +142,19 @@ describe('UsuariosPage', () => {
     expect(api.get.mock.calls.filter(([caminho]) => caminho === '/usuarios')).toHaveLength(2); // recarrega a lista
   });
 
-  it('períodos que se cruzam no mesmo dia: o aviso aparece na hora; remover o período tira o aviso', async () => {
+  it('horários que se cruzam no mesmo dia: o aviso aparece na hora, nada vai para a API; remover tira o aviso', async () => {
     renderizar('/usuarios?usuario=novo');
     await screen.findByText('Luiz');
     const grade = screen.getByRole('region', { name: 'Horários de atendimento' });
-    fireEvent.click(within(grade).getByRole('button', { name: 'Adicionar período' }));
-    const segundo = within(grade).getByRole('group', { name: 'Período 2' });
-    fireEvent.click(within(segundo).getByRole('checkbox', { name: 'Quarta' }));
-    fireEvent.change(within(segundo).getByLabelText('Até'), { target: { value: '15:00' } });
-    fireEvent.change(within(segundo).getByLabelText('Das'), { target: { value: '13:00' } });
-    expect(within(segundo).getByText('Cruza com o período 1 na quarta-feira (14:00–18:00).')).toBeInTheDocument();
-    fireEvent.click(within(grade).getByRole('button', { name: 'Remover o período 2' }));
-    expect(within(grade).queryByRole('group', { name: 'Período 2' })).not.toBeInTheDocument();
-    expect(within(grade).queryByText(/Cruza com/)).not.toBeInTheDocument();
+    const quarta = within(grade).getByRole('group', { name: 'Quarta' });
+    fireEvent.click(within(quarta).getByRole('button', { name: 'Outro horário' })); // a manhã, antes da tarde
+    fireEvent.change(within(quarta).getAllByLabelText('Até')[0], { target: { value: '15:00' } });
+    expect(within(quarta).getByText('Cruza com o horário das 08:00 às 15:00.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Criar acesso' }));
+    expect(within(grade).getByText('Quarta: cruza com o horário das 08:00 às 15:00.')).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(within(quarta).getByRole('button', { name: 'Remover o horário das 08:00 às 15:00' }));
+    expect(within(quarta).queryByText(/Cruza com/)).not.toBeInTheDocument();
   });
 
   it('responsável não tem grade nem instrumentos; professor sem nenhum dia marcado fica sem horários', async () => {
@@ -160,7 +167,7 @@ describe('UsuariosPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Professor(a)' }));
     const grade = screen.getByRole('region', { name: 'Horários de atendimento' });
     for (const dia of ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta']) fireEvent.click(within(grade).getByRole('checkbox', { name: dia }));
-    expect(within(grade).getByText('Nenhum dia marcado: o professor fica sem horários por enquanto.')).toBeInTheDocument();
+    expect(within(grade).getByText('Nenhum dia com atendimento: o professor fica sem horários por enquanto.')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Rui' } });
     fireEvent.click(screen.getByRole('button', { name: 'Criar acesso' }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
@@ -168,29 +175,31 @@ describe('UsuariosPage', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Acesso de Rui criado.');
   });
 
-  it('erro da grade, devolvido pela API, aparece no campo do período certo', async () => {
+  it('erro da grade, devolvido pela API, aparece nos horários do dia certo', async () => {
     api.post.mockRejectedValueOnce({
       status: 400,
       message: 'Dados inválidos.',
-      details: [{ campo: 'horarios.fim', mensagem: 'O término precisa ser depois do início.' }],
+      details: [{ campo: 'horarios.fim', mensagem: 'O término passa do horário da escola.' }],
     });
     renderizar('/usuarios?usuario=novo');
     await screen.findByText('Luiz');
     fireEvent.click(screen.getByRole('button', { name: 'Criar acesso' }));
-    expect(await screen.findByText('O término precisa ser depois do início.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Até')).toHaveAttribute('aria-invalid', 'true');
+    // Segunda a sexta foram juntas, num período só: o erro aparece nos cinco dias.
+    expect(await screen.findAllByText('O término passa do horário da escola.')).toHaveLength(5);
+    expect(screen.getAllByLabelText('Até').every((campo) => campo.getAttribute('aria-invalid') === 'true')).toBe(true);
 
     api.post.mockRejectedValueOnce({
       status: 400,
       message: 'Dados inválidos.',
-      details: [{ campo: 'horarios.faixas.1.dias', mensagem: 'Escolha ao menos um dia da semana.' }],
+      details: [{ campo: 'horarios.faixas.1.duracaoMin', mensagem: 'A duração passa do limite.' }],
     });
     const grade = screen.getByRole('region', { name: 'Horários de atendimento' });
-    fireEvent.click(within(grade).getByRole('button', { name: 'Adicionar período' }));
+    fireEvent.click(within(grade).getByRole('checkbox', { name: 'Sábado' }));
     fireEvent.click(screen.getByRole('button', { name: 'Criar acesso' }));
-    const segundo = within(grade).getByRole('group', { name: 'Período 2' });
-    expect(await within(segundo).findByText('Escolha ao menos um dia da semana.')).toBeInTheDocument();
-    expect(within(grade).getByRole('group', { name: 'Período 1' })).not.toHaveTextContent('Escolha ao menos um dia da semana.');
+    const sabado = within(grade).getByRole('group', { name: 'Sábado' });
+    expect(await within(sabado).findByText('A duração passa do limite.')).toBeInTheDocument();
+    expect(within(sabado).getByLabelText('Cada aula')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(grade).getByRole('group', { name: 'Segunda' })).not.toHaveTextContent('A duração passa do limite.');
   });
 
   it('na edição do professor: o resumo dos horários e a troca da grade ao salvar', async () => {
@@ -204,12 +213,12 @@ describe('UsuariosPage', () => {
     expect(within(secao).getByText('8 horários de atendimento por semana')).toBeInTheDocument();
     expect(within(secao).getByRole('link', { name: 'Ajustar na Agenda' })).toHaveAttribute('href', '/agenda?professor=2');
 
-    // A grade abre com o que ele já tem: segunda e quarta, das 14:00 às 17:00.
+    // A grade abre com o que ele já tem: segunda e quarta, das 14:00 às 17:00; ganha o sábado de manhã.
     fireEvent.click(within(secao).getByRole('button', { name: 'Alterar horários' }));
     expect(within(secao).getByRole('checkbox', { name: 'Segunda' })).toBeChecked();
     expect(within(secao).getByRole('checkbox', { name: 'Terça' })).not.toBeChecked();
-    expect(within(secao).getByLabelText('Até')).toHaveValue('17:00');
-    fireEvent.click(within(secao).getByRole('button', { name: 'Adicionar período' }));
+    expect(within(within(secao).getByRole('group', { name: 'Quarta' })).getByLabelText('Até')).toHaveValue('17:00');
+    fireEvent.click(within(secao).getByRole('checkbox', { name: 'Sábado' }));
     fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
 
     await waitFor(() =>
@@ -255,7 +264,7 @@ describe('UsuariosPage', () => {
     fireEvent.click(within(secao).getByRole('button', { name: 'Definir horários de atendimento' }));
     fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/horarios/grade', expect.objectContaining({ substituir: true })));
-    expect(await within(secao).findByText('Escolha ao menos um dia da semana.')).toBeInTheDocument();
+    expect(await within(within(secao).getByRole('group', { name: 'Segunda' })).findByText('Escolha ao menos um dia da semana.')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Dados de Luiz atualizados; os horários ainda não.');
     expect(screen.getByRole('heading', { name: 'Editar usuário' })).toBeInTheDocument(); // o painel continua aberto
     fireEvent.click(within(secao).getByRole('button', { name: 'Deixar para depois' }));

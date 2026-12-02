@@ -1,28 +1,34 @@
+import { useState } from 'react';
 import { NOMES_DIAS } from '../utils/datas.js';
 import { plural } from '../utils/format.js';
-import Campo from './Campo.jsx';
 import Icone from './Icone.jsx';
 
-const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0]; // segunda a domingo
+export const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0]; // segunda a domingo
+const DIAS_UTEIS = [1, 2, 3, 4, 5];
+const FIM_DE_SEMANA = [6, 0];
 export const DURACOES = [30, 45, 50, 60, 90];
-/** No máximo 21 períodos (a mesma regra da API): até três por dia, com horários diferentes todo dia. */
-export const MAXIMO_DE_FAIXAS = 21;
-/** Os nomes que a API usa nas mensagens ("Cruza com o período 1 na quarta-feira"). */
-const DIAS_POR_EXTENSO = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+/** Até três horários por dia (manhã, tarde e noite): 7 × 3 = 21, o limite de períodos da API. */
+export const MAXIMO_POR_DIA = 3;
+/** Os nomes que as mensagens usam ("os horários da segunda", "do sábado"). */
+const DIAS_MINUSCULOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const ehFimDeSemana = (dia) => FIM_DE_SEMANA.includes(dia);
+const deDia = (dia) => `${ehFimDeSemana(dia) ? 'do' : 'da'} ${DIAS_MINUSCULOS[dia]}`;
 
 let proximaChave = 1;
-/** Cada período (na API, "faixa") ganha uma chave só da tela, para a lista do React; ela não vai para a API. */
-const comChave = (faixa) => ({ ...faixa, chave: proximaChave++ });
+/** Cada horário ganha uma chave só da tela (para a lista do React e para achar o erro da API); ela não vai para a API. */
+const novoIntervalo = ({ inicio, fim, duracaoMin }) => ({ chave: proximaChave++, inicio, fim, duracaoMin: String(duracaoMin) });
 
-/** Grade sugerida para professor novo: segunda a sexta, das 14:00 às 18:00, aulas de 45 minutos. */
-export const GRADE_PADRAO = { faixas: [{ chave: 0, dias: [1, 2, 3, 4, 5], inicio: '14:00', fim: '18:00', duracaoMin: '45' }] };
+const MANHA = { inicio: '08:00', fim: '12:00' };
+const TARDE = { inicio: '14:00', fim: '18:00' };
+const NOITE = { inicio: '19:00', fim: '21:00' };
 
 const paraMinutos = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 const paraHora = (minutos) => `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`;
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const horasValidas = ({ inicio, fim }) => HORA.test(inicio ?? '') && HORA.test(fim ?? '') && fim > inicio;
+const cruzam = (a, b) => horasValidas(a) && horasValidas(b) && a.inicio < b.fim && b.inicio < a.fim;
 
-/** Horas de início que um período gera num dia (a mesma conta da API): aulas seguidas que terminam até o fim. */
+/** Horas de início que um horário gera num dia (a mesma conta da API): aulas seguidas que terminam até o fim. */
 export function horasDaFaixa({ inicio, fim, duracaoMin }) {
   const duracao = Number(duracaoMin);
   if (!HORA.test(inicio ?? '') || !HORA.test(fim ?? '') || !(duracao > 0)) return [];
@@ -43,87 +49,154 @@ export function nomeDosDias(dias) {
   return seguidos ? `${nomes[0]} a ${nomes.at(-1)}` : listaComE(nomes);
 }
 
-export const gradeTemDias = (grade) => grade.faixas.some((faixa) => faixa.dias.length > 0);
+/*
+ * A grade na tela: os sete dias, de segunda a domingo, cada um ligado ou não e com os seus horários —
+ * { dias: [{ dia, ativo, intervalos: [{ chave, inicio, fim, duracaoMin }] }] }. Assim o sábado (ou qualquer dia) tem
+ * horários próprios. Desligar um dia guarda os horários dele enquanto se edita: ligar de novo os traz de volta.
+ */
+const gradeVazia = () => ({ dias: ORDEM_DIAS.map((dia) => ({ dia, ativo: false, intervalos: [] })) });
+
+/** Grade sugerida para professor novo: segunda a sexta, das 14:00 às 18:00, aulas de 45 minutos; fim de semana livre. */
+export const GRADE_PADRAO = Object.freeze({
+  dias: ORDEM_DIAS.map((dia) => ({
+    dia,
+    ativo: DIAS_UTEIS.includes(dia),
+    intervalos: DIAS_UTEIS.includes(dia) ? [{ chave: `padrao-${dia}`, ...TARDE, duracaoMin: '45' }] : [],
+  })),
+});
+
+/** Uma grade nova (a sugerida), com chaves próprias: para professor que ainda não tem horários. */
+export const novaGrade = () => ({
+  dias: GRADE_PADRAO.dias.map((item) => ({ ...item, intervalos: item.intervalos.map(novoIntervalo) })),
+});
+
+const intervalosAtivos = (grade) => grade.dias.filter((item) => item.ativo).flatMap((item) => item.intervalos);
+
+export const gradeTemDias = (grade) => grade.dias.some((item) => item.ativo && item.intervalos.length > 0);
 
 /** Horários que a grade inteira cria na semana. */
-export const totalDaGrade = (grade) =>
-  grade.faixas.reduce((soma, faixa) => soma + horasDaFaixa(faixa).length * faixa.dias.length, 0);
+export const totalDaGrade = (grade) => intervalosAtivos(grade).reduce((soma, item) => soma + horasDaFaixa(item).length, 0);
 
-/** O que um período vai criar, numa frase — ou o que falta para ele valer. */
-export function resumoDaFaixa(faixa, mensagemSemDias = 'Nenhum dia marcado.') {
-  if (faixa.dias.length === 0) return mensagemSemDias;
-  if (HORA.test(faixa.inicio ?? '') && HORA.test(faixa.fim ?? '') && faixa.fim <= faixa.inicio) {
-    return 'O término precisa ser depois do início.';
+/**
+ * A grade dos horários que o professor já tem, para alterá-la: em cada dia, horários seguidos com a mesma duração
+ * formam um só ("das 14:00 às 18:00"). Salva sem mudanças, refaz os mesmos horários.
+ */
+export function gradeDosHorarios(horarios) {
+  const grade = gradeVazia();
+  const ordenados = [...horarios].sort((a, b) => a.diaSemana - b.diaSemana || a.horaInicio.localeCompare(b.horaInicio));
+  for (const horario of ordenados) {
+    const doDia = grade.dias.find((item) => item.dia === horario.diaSemana);
+    if (!doDia) continue;
+    const fim = paraHora(Math.min(paraMinutos(horario.horaInicio) + horario.duracaoMin, 23 * 60 + 59));
+    const ultimo = doDia.intervalos.at(-1);
+    if (ultimo?.fim === horario.horaInicio && ultimo.duracaoMin === String(horario.duracaoMin)) ultimo.fim = fim;
+    else doDia.intervalos.push(novoIntervalo({ inicio: horario.horaInicio, fim, duracaoMin: horario.duracaoMin }));
+    doDia.ativo = true;
   }
-  const horas = horasDaFaixa(faixa);
-  if (horas.length === 0) return `Entre o início e o término não cabe uma aula de ${faixa.duracaoMin} minutos.`;
-  const naSemana = horas.length * faixa.dias.length;
-  return `${plural(horas.length, 'aula', 'aulas')} por dia (${listaComE(horas)}) — ${plural(naSemana, 'horário', 'horários')} na semana.`;
+  return grade;
 }
 
-const noDia = (dia) => `${dia === 0 || dia === 6 ? 'no' : 'na'} ${DIAS_POR_EXTENSO[dia]}`;
+/**
+ * Os horários da grade como a API os recebe ("faixas"): o mesmo horário em vários dias vira uma faixa só
+ * (Seg a Sex, 14:00–18:00). `origens` guarda as chaves dos horários da tela de cada faixa, para o erro voltar ao lugar.
+ */
+export function faixasDaGrade(grade) {
+  const faixas = [];
+  for (const { dia, ativo, intervalos } of grade.dias) {
+    if (!ativo) continue;
+    for (const intervalo of [...intervalos].sort((a, b) => a.inicio.localeCompare(b.inicio))) {
+      const { inicio, fim } = intervalo;
+      const duracaoMin = Number(intervalo.duracaoMin);
+      const igual = faixas.find((faixa) => faixa.inicio === inicio && faixa.fim === fim && faixa.duracaoMin === duracaoMin);
+      if (igual) {
+        igual.dias.push(dia);
+        igual.origens.push(intervalo.chave);
+      } else faixas.push({ dias: [dia], inicio, fim, duracaoMin, origens: [intervalo.chave] });
+    }
+  }
+  return faixas;
+}
 
-/** O primeiro período anterior que cruza com este num mesmo dia (a mesma regra e a mesma mensagem da API), ou null. */
-export function conflitoDaFaixa(faixas, indice) {
-  const faixa = faixas[indice];
-  if (!horasValidas(faixa)) return null;
-  const dias = [...faixa.dias].sort((a, b) => a - b);
-  for (let anterior = 0; anterior < indice; anterior += 1) {
-    const outra = faixas[anterior];
-    if (!horasValidas(outra) || !(faixa.inicio < outra.fim && outra.inicio < faixa.fim)) continue;
-    const dia = dias.find((item) => outra.dias.includes(item));
-    if (dia !== undefined) return `Cruza com o período ${anterior + 1} ${noDia(dia)} (${outra.inicio}–${outra.fim}).`;
+/** Corpo da grade para a API. */
+export const gradeParaApi = (grade) => ({
+  faixas: faixasDaGrade(grade).map(({ dias, inicio, fim, duracaoMin }) => ({
+    dias: [...dias].sort((a, b) => a - b),
+    inicio,
+    fim,
+    duracaoMin,
+  })),
+});
+
+/** O que impede um horário do dia de valer (incompleto, invertido, sem lugar para uma aula, cruzando outro), ou null. */
+export function problemaDoIntervalo(intervalos, indice) {
+  const intervalo = intervalos[indice];
+  if (!HORA.test(intervalo.inicio ?? '') || !HORA.test(intervalo.fim ?? '')) return 'Informe o início e o término.';
+  if (intervalo.fim <= intervalo.inicio) return 'O término precisa ser depois do início.';
+  if (horasDaFaixa(intervalo).length === 0) {
+    return `Entre ${intervalo.inicio} e ${intervalo.fim} não cabe uma aula de ${intervalo.duracaoMin} minutos.`;
+  }
+  const outro = intervalos.slice(0, indice).find((anterior) => cruzam(anterior, intervalo));
+  return outro ? `Cruza com o horário das ${outro.inicio} às ${outro.fim}.` : null;
+}
+
+/** O primeiro problema da grade, para dizer antes de salvar ("Sábado: o término precisa ser…"), ou null. */
+export function problemaDaGrade(grade) {
+  for (const { dia, ativo, intervalos } of grade.dias) {
+    if (!ativo) continue;
+    for (let indice = 0; indice < intervalos.length; indice += 1) {
+      const problema = problemaDoIntervalo(intervalos, indice);
+      if (problema) return `${NOMES_DIAS[dia]}: ${problema.charAt(0).toLowerCase()}${problema.slice(1)}`;
+    }
   }
   return null;
 }
 
-/** Sugestão para um período novo: o dia do fim de semana ainda sem horário (sábado, depois domingo), de manhã. */
-export function novaFaixa(grade) {
-  const usados = grade.faixas.flatMap((faixa) => faixa.dias);
-  const dia = [6, 0].find((item) => !usados.includes(item));
-  return comChave({
-    dias: dia === undefined ? [] : [dia],
-    inicio: '08:00',
-    fim: '12:00',
-    duracaoMin: grade.faixas[0]?.duracaoMin ?? '45',
-  });
+/** "5 aulas: 14:00, 14:45, 15:30, 16:15 e 17:00". */
+export function resumoDoIntervalo(intervalo) {
+  const horas = horasDaFaixa(intervalo);
+  return `${plural(horas.length, 'aula', 'aulas')}: ${listaComE(horas)}`;
 }
 
-/** Corpo da grade para a API: os períodos na ordem da tela (os erros voltam com o número de cada um). */
-export const gradeParaApi = (grade) => ({
-  faixas: grade.faixas.map(({ dias, inicio, fim, duracaoMin }) => ({
-    dias: [...dias].sort((a, b) => a - b),
-    inicio,
-    fim,
-    duracaoMin: Number(duracaoMin),
-  })),
-});
-
-const ordemNaSemana = (faixa) => Math.min(...faixa.dias.map((dia) => ORDEM_DIAS.indexOf(dia)));
+/** A duração das aulas que a grade já usa (para os horários novos), ou 45 minutos. */
+const duracaoDaGrade = (grade) => intervalosAtivos(grade)[0]?.duracaoMin ?? '45';
 
 /**
- * A grade (os períodos) dos horários que o professor já tem, para alterá-la: em cada dia, horários seguidos com a
- * mesma duração formam um período, e dias com o mesmo período se juntam. Salva sem mudanças, refaz os mesmos horários.
+ * Ao ligar um dia: os horários do dia do mesmo tipo mais próximo que já atende (a terça repete a segunda; o domingo, o
+ * sábado). Sem nenhum, a tarde nos dias úteis e a manhã no fim de semana — que costuma ter horário diferente.
  */
-export function gradeDosHorarios(horarios) {
-  const blocos = [];
-  const ordenados = [...horarios].sort((a, b) => a.diaSemana - b.diaSemana || a.horaInicio.localeCompare(b.horaInicio));
-  for (const horario of ordenados) {
-    const fim = paraHora(Math.min(paraMinutos(horario.horaInicio) + horario.duracaoMin, 23 * 60 + 59));
-    const ultimo = blocos.at(-1);
-    const continua =
-      ultimo?.dia === horario.diaSemana && ultimo.fim === horario.horaInicio && ultimo.duracaoMin === horario.duracaoMin;
-    if (continua) ultimo.fim = fim;
-    else blocos.push({ dia: horario.diaSemana, inicio: horario.horaInicio, fim, duracaoMin: horario.duracaoMin });
-  }
-  const faixas = [];
-  for (const { dia, inicio, fim, duracaoMin } of blocos) {
-    const igual = faixas.find((faixa) => faixa.inicio === inicio && faixa.fim === fim && faixa.duracaoMin === String(duracaoMin));
-    if (igual) igual.dias.push(dia);
-    else faixas.push(comChave({ dias: [dia], inicio, fim, duracaoMin: String(duracaoMin) }));
-  }
-  faixas.sort((a, b) => ordemNaSemana(a) - ordemNaSemana(b) || a.inicio.localeCompare(b.inicio));
-  return { faixas };
+export function sugestaoParaODia(grade, dia) {
+  const posicao = ORDEM_DIAS.indexOf(dia);
+  const distancia = (item) => Math.abs(ORDEM_DIAS.indexOf(item.dia) - posicao);
+  const parecidos = grade.dias.filter(
+    (item) => item.ativo && item.intervalos.length > 0 && item.dia !== dia && ehFimDeSemana(item.dia) === ehFimDeSemana(dia),
+  );
+  // O mais perto; no empate, o de antes (a quarta, entre a terça e a quinta, repete a terça).
+  const vizinho = parecidos.sort((a, b) => distancia(a) - distancia(b) || ORDEM_DIAS.indexOf(a.dia) - ORDEM_DIAS.indexOf(b.dia))[0];
+  if (vizinho) return vizinho.intervalos.map(novoIntervalo);
+  return [novoIntervalo({ ...(ehFimDeSemana(dia) ? MANHA : TARDE), duracaoMin: duracaoDaGrade(grade) })];
+}
+
+/** Mais um horário no dia: a manhã, a tarde ou a noite que ainda estiver livre; senão, uma hora depois do último. */
+export function proximoIntervalo(intervalos) {
+  const duracaoMin = intervalos.at(-1)?.duracaoMin ?? '45';
+  const livre = [MANHA, TARDE, NOITE].find((opcao) => !intervalos.some((item) => cruzam(item, opcao)));
+  if (livre) return novoIntervalo({ ...livre, duracaoMin });
+  const ultimoFim = intervalos.filter(horasValidas).reduce((maior, item) => (item.fim > maior ? item.fim : maior), '00:00');
+  const inicio = paraMinutos(ultimoFim);
+  return novoIntervalo({ inicio: paraHora(inicio), fim: paraHora(Math.min(inicio + 60, 23 * 60 + 59)), duracaoMin });
+}
+
+/** Os horários de um dia copiados para outros (que passam a atender, com os mesmos horários). */
+export function copiarHorarios(grade, origem, destinos) {
+  const fonte = grade.dias.find((item) => item.dia === origem);
+  return {
+    ...grade,
+    dias: grade.dias.map((item) =>
+      destinos.includes(item.dia) && item.dia !== origem
+        ? { ...item, ativo: true, intervalos: fonte.intervalos.map(novoIntervalo) }
+        : item,
+    ),
+  };
 }
 
 /** Depois de trocar a grade: o total da semana e, se houver, as aulas já marcadas que ficaram fora dela. */
@@ -134,128 +207,234 @@ export function resumoDaTroca({ horarios = [], aulasForaDaGrade = 0 }) {
   return `${total} ${fora} fora deles e ${aulasForaDaGrade === 1 ? 'continua' : 'continuam'} na agenda.`;
 }
 
-/** Uma grade nova (a sugerida), com chave própria: para professor que ainda não tem horários. */
-export const novaGrade = () => ({ faixas: GRADE_PADRAO.faixas.map(({ chave: _chave, ...faixa }) => comChave(faixa)) });
-
-const CAMPOS_DA_FAIXA = ['dias', 'inicio', 'fim', 'duracaoMin'];
+const CAMPOS_DO_HORARIO = ['dias', 'inicio', 'fim', 'duracaoMin'];
 
 /**
- * Erros da API para a grade: "horarios.faixas.1.fim" (no cadastro do professor) ou "faixas.1.fim" (na troca da grade)
- * vão para o período 2; os do formato de um período só ("fim", "horarios.fim") vão para o primeiro; "faixas", para a
- * grade toda. Devolve { geral?, faixas: [{ campo: mensagem }] }.
+ * Erros da API para a grade (`grade` = a que foi enviada): "horarios.faixas.1.fim" (no cadastro do professor) ou
+ * "faixas.1.fim" (na troca da grade) vão para os horários da tela que formaram a faixa 1; os do formato de um horário
+ * só ("fim"), para os da primeira; "faixas", para a grade toda.
+ * Devolve { geral?, intervalos: { [chave]: { campo: mensagem } } }.
  */
-export function errosDaGrade(erros = {}) {
-  const resultado = { faixas: [] };
-  const daFaixa = (indice) => {
-    resultado.faixas[indice] ??= {};
-    return resultado.faixas[indice];
+export function errosDaGrade(erros = {}, grade = null) {
+  const resultado = { intervalos: {} };
+  const faixas = grade ? faixasDaGrade(grade) : [];
+  const marcar = (indice, campo, mensagem) => {
+    const origens = faixas[indice]?.origens ?? [];
+    if (origens.length === 0) resultado.geral = mensagem;
+    for (const chave of origens) {
+      resultado.intervalos[chave] ??= {};
+      resultado.intervalos[chave][campo] = mensagem;
+    }
   };
   for (const [campo, mensagem] of Object.entries(erros)) {
     const nome = campo.replace(/^horarios\./, '');
     const partes = /^faixas\.(\d+)\.(\w+)$/.exec(nome);
-    if (partes) daFaixa(Number(partes[1]))[partes[2]] = mensagem;
-    else if (CAMPOS_DA_FAIXA.includes(nome)) daFaixa(0)[nome] = mensagem;
+    if (partes) marcar(Number(partes[1]), partes[2], mensagem);
+    else if (CAMPOS_DO_HORARIO.includes(nome)) marcar(0, nome, mensagem);
     else if (nome === 'faixas') resultado.geral = mensagem;
   }
   return resultado;
 }
 
+/** Copiar os horários de um dia: para quais dias, com atalhos (dias úteis, fim de semana, todos). */
+function CopiarHorarios({ origem, onCopiar, onCancelar }) {
+  const [destinos, setDestinos] = useState([]);
+  const marcarSo = (dias) => setDestinos(dias.filter((dia) => dia !== origem));
+  const alternar = (dia) => setDestinos((atual) => (atual.includes(dia) ? atual.filter((item) => item !== dia) : [...atual, dia]));
+  return (
+    <div className="copiar-horarios" role="group" aria-label={`Copiar os horários ${deDia(origem)} para`}>
+      <p className="copiar-titulo">Copiar estes horários para:</p>
+      <div className="dias-semana dias-semana-6">
+        {ORDEM_DIAS.filter((dia) => dia !== origem).map((dia) => {
+          const marcado = destinos.includes(dia);
+          return (
+            <label key={dia} className={`dia-semana${marcado ? ' ativo' : ''}`} title={NOMES_DIAS[dia]}>
+              <input
+                type="checkbox"
+                className="sr-only"
+                checked={marcado}
+                onChange={() => alternar(dia)}
+                aria-label={NOMES_DIAS[dia]}
+              />
+              {NOMES_DIAS[dia].slice(0, 3)}
+            </label>
+          );
+        })}
+      </div>
+      <div className="copiar-atalhos">
+        <button type="button" className="botao-link" onClick={() => marcarSo(DIAS_UTEIS)}>
+          Dias úteis
+        </button>
+        <button type="button" className="botao-link" onClick={() => marcarSo(FIM_DE_SEMANA)}>
+          Fim de semana
+        </button>
+        <button type="button" className="botao-link" onClick={() => marcarSo(ORDEM_DIAS)}>
+          Todos
+        </button>
+      </div>
+      <div className="botoes">
+        <button
+          type="button"
+          className="botao botao-primario botao-compacto"
+          disabled={destinos.length === 0}
+          onClick={() => onCopiar(destinos)}
+        >
+          Copiar
+        </button>
+        <button type="button" className="botao botao-fantasma botao-compacto" onClick={onCancelar}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Um horário do dia: das … às …, a duração das aulas e, embaixo, as aulas que ele cria (ou o que falta para valer). */
+function Intervalo({ intervalo, problema, erros, removivel, onAlterar, onRemover }) {
+  const mensagem = problema ?? erros.inicio ?? erros.fim ?? erros.duracaoMin ?? erros.dias;
+  const duracoes = [...new Set([...DURACOES, Number(intervalo.duracaoMin)])].sort((a, b) => a - b);
+  return (
+    <div className="intervalo">
+      <div className="intervalo-campos">
+        <input
+          type="time"
+          aria-label="Das"
+          value={intervalo.inicio}
+          aria-invalid={Boolean(erros.inicio) || undefined}
+          onChange={(e) => onAlterar({ inicio: e.target.value })}
+        />
+        <span className="intervalo-separador" aria-hidden="true">
+          às
+        </span>
+        <input
+          type="time"
+          aria-label="Até"
+          value={intervalo.fim}
+          aria-invalid={Boolean(erros.fim) || undefined}
+          onChange={(e) => onAlterar({ fim: e.target.value })}
+        />
+        <select
+          aria-label="Cada aula"
+          title="Duração de cada aula"
+          value={intervalo.duracaoMin}
+          aria-invalid={Boolean(erros.duracaoMin) || undefined}
+          onChange={(e) => onAlterar({ duracaoMin: e.target.value })}
+        >
+          {duracoes.map((minutos) => (
+            <option key={minutos} value={minutos}>
+              {minutos} min
+            </option>
+          ))}
+        </select>
+        {removivel && (
+          <button
+            type="button"
+            className="botao-icone discreto intervalo-remover"
+            aria-label={`Remover o horário das ${intervalo.inicio} às ${intervalo.fim}`}
+            title="Remover este horário"
+            onClick={onRemover}
+          >
+            <Icone nome="fechar" tamanho={16} />
+          </button>
+        )}
+      </div>
+      <small className={mensagem ? 'erro-campo' : 'dica-campo'}>{mensagem ?? resumoDoIntervalo(intervalo)}</small>
+    </div>
+  );
+}
+
 /**
- * RF04 — grade de atendimento do professor em períodos: cada um com seus dias, das … às …, e a duração das aulas.
- * Assim, sábado de manhã (ou a segunda à noite) pode ter horários diferentes dos outros dias.
- * Controlado: `valor` = { faixas: [{ chave, dias: number[], inicio, fim, duracaoMin }] }; `erros` = errosDaGrade(…).
- * `mensagemSemDias`: o que dizer quando o único período não tem dia marcado.
+ * RF04 — grade de atendimento do professor, dia a dia: cada dia da semana liga e desliga e tem os seus horários
+ * (até três: manhã, tarde e noite), com a duração das aulas. O sábado pode ter horário diferente da semana, e
+ * "Copiar" repete os horários de um dia em outros. Controlado: `valor` = { dias: [...] }; `erros` = errosDaGrade(…).
+ * `mensagemSemDias`: o que dizer quando nenhum dia atende.
  */
-export default function GradeDeHorarios({ valor, onChange, erros = {}, mensagemSemDias }) {
-  const { faixas } = valor;
-  const varias = faixas.length > 1;
-  const mudarFaixas = (novas) => onChange({ ...valor, faixas: novas });
-  const alterar = (indice, mudancas) => mudarFaixas(faixas.map((faixa, i) => (i === indice ? { ...faixa, ...mudancas } : faixa)));
-  function alternarDia(indice, dia) {
-    const { dias } = faixas[indice];
-    alterar(indice, { dias: dias.includes(dia) ? dias.filter((item) => item !== dia) : [...dias, dia] });
+export default function GradeDeHorarios({ valor, onChange, erros = {}, mensagemSemDias = 'Nenhum dia com atendimento.' }) {
+  const [copiando, setCopiando] = useState(null); // o dia cujos horários estão sendo copiados
+
+  const mudarDia = (dia, mudar) => onChange({ ...valor, dias: valor.dias.map((item) => (item.dia === dia ? mudar(item) : item)) });
+  function alternarDia(dia) {
+    mudarDia(dia, (item) => {
+      if (item.ativo) return { ...item, ativo: false };
+      return { ...item, ativo: true, intervalos: item.intervalos.length > 0 ? item.intervalos : sugestaoParaODia(valor, dia) };
+    });
+    if (copiando === dia) setCopiando(null);
+  }
+  const alterarIntervalo = (dia, chave, mudancas) =>
+    mudarDia(dia, (item) => ({
+      ...item,
+      intervalos: item.intervalos.map((intervalo) => (intervalo.chave === chave ? { ...intervalo, ...mudancas } : intervalo)),
+    }));
+  const removerIntervalo = (dia, chave) =>
+    mudarDia(dia, (item) => ({ ...item, intervalos: item.intervalos.filter((intervalo) => intervalo.chave !== chave) }));
+  // O horário novo entra na ordem do dia (a manhã antes da tarde).
+  const acrescentarIntervalo = (dia) =>
+    mudarDia(dia, (item) => ({
+      ...item,
+      intervalos: [...item.intervalos, proximoIntervalo(item.intervalos)].sort((a, b) => a.inicio.localeCompare(b.inicio)),
+    }));
+  function copiar(destinos) {
+    onChange(copiarHorarios(valor, copiando, destinos));
+    setCopiando(null);
   }
 
   return (
     <div className="grade-horarios">
-      {faixas.map((faixa, indice) => {
-        const errosDaFaixa = erros.faixas?.[indice] ?? {};
-        const conflito = conflitoDaFaixa(faixas, indice);
-        const duracoes = [...new Set([...DURACOES, Number(faixa.duracaoMin)])].sort((a, b) => a - b);
-        return (
-          <fieldset key={faixa.chave} className={`faixa-horario${varias ? ' faixa-horario-varias' : ''}`}>
-            <legend className={varias ? 'faixa-titulo' : 'sr-only'}>{varias ? `Período ${indice + 1}` : 'Período de atendimento'}</legend>
-            {varias && (
-              <button
-                type="button"
-                className="botao-icone discreto faixa-remover"
-                aria-label={`Remover o período ${indice + 1}`}
-                title="Remover este período"
-                onClick={() => mudarFaixas(faixas.filter((_, i) => i !== indice))}
-              >
-                <Icone nome="fechar" tamanho={16} />
-              </button>
-            )}
-            <fieldset className="campo">
-              <legend>Dias de atendimento</legend>
-              <div className="dias-semana">
-                {ORDEM_DIAS.map((dia) => {
-                  const marcado = faixa.dias.includes(dia);
-                  return (
-                    <label key={dia} className={`dia-semana${marcado ? ' ativo' : ''}`} title={NOMES_DIAS[dia]}>
-                      <input
-                        type="checkbox"
-                        className="sr-only"
-                        checked={marcado}
-                        onChange={() => alternarDia(indice, dia)}
-                        aria-label={NOMES_DIAS[dia]}
-                      />
-                      {NOMES_DIAS[dia].slice(0, 3)}
-                    </label>
-                  );
-                })}
+      <div className="semana-horarios">
+        {valor.dias.map(({ dia, ativo, intervalos }) => (
+          <div key={dia} className={`dia-horarios${ativo ? ' ativo' : ''}`} role="group" aria-label={NOMES_DIAS[dia]}>
+            <label className="dia-horarios-nome">
+              <input
+                type="checkbox"
+                className="interruptor"
+                checked={ativo}
+                onChange={() => alternarDia(dia)}
+                aria-label={NOMES_DIAS[dia]}
+              />
+              <span>{NOMES_DIAS[dia]}</span>
+            </label>
+            {ativo ? (
+              <div className="dia-horarios-corpo">
+                {intervalos.map((intervalo, indice) => (
+                  <Intervalo
+                    key={intervalo.chave}
+                    intervalo={intervalo}
+                    problema={problemaDoIntervalo(intervalos, indice)}
+                    erros={erros.intervalos?.[intervalo.chave] ?? {}}
+                    removivel={intervalos.length > 1}
+                    onAlterar={(mudancas) => alterarIntervalo(dia, intervalo.chave, mudancas)}
+                    onRemover={() => removerIntervalo(dia, intervalo.chave)}
+                  />
+                ))}
+                {copiando === dia ? (
+                  <CopiarHorarios origem={dia} onCopiar={copiar} onCancelar={() => setCopiando(null)} />
+                ) : (
+                  <div className="dia-horarios-acoes">
+                    {intervalos.length < MAXIMO_POR_DIA && (
+                      <button type="button" className="botao-link" onClick={() => acrescentarIntervalo(dia)}>
+                        <Icone nome="mais" tamanho={15} />
+                        Outro horário
+                      </button>
+                    )}
+                    <button type="button" className="botao-link" onClick={() => setCopiando(dia)}>
+                      <Icone nome="copiar" tamanho={15} />
+                      Copiar para…
+                    </button>
+                  </div>
+                )}
               </div>
-              {errosDaFaixa.dias && <small className="erro-campo">{errosDaFaixa.dias}</small>}
-            </fieldset>
-            <div className="grade grade-horas">
-              <Campo rotulo="Das" erro={errosDaFaixa.inicio}>
-                <input type="time" value={faixa.inicio} onChange={(e) => alterar(indice, { inicio: e.target.value })} />
-              </Campo>
-              <Campo rotulo="Até" erro={errosDaFaixa.fim}>
-                <input type="time" value={faixa.fim} onChange={(e) => alterar(indice, { fim: e.target.value })} />
-              </Campo>
-              <Campo rotulo="Cada aula" erro={errosDaFaixa.duracaoMin}>
-                <select value={faixa.duracaoMin} onChange={(e) => alterar(indice, { duracaoMin: e.target.value })}>
-                  {duracoes.map((minutos) => (
-                    <option key={minutos} value={minutos}>
-                      {minutos} min
-                    </option>
-                  ))}
-                </select>
-              </Campo>
-            </div>
-            {/* Um período só: o resumo fala por si (e é anunciado). Com vários, o total da semana é que é anunciado. */}
-            <p className={`${conflito ? 'erro-campo' : 'dica-campo'} grade-resumo`} aria-live={varias ? undefined : 'polite'}>
-              {conflito ?? resumoDaFaixa(faixa, varias ? undefined : mensagemSemDias)}
-            </p>
-          </fieldset>
-        );
-      })}
-
-      {erros.geral && <small className="erro-campo">{erros.geral}</small>}
-      <div className="faixa-acoes">
-        {faixas.length < MAXIMO_DE_FAIXAS && (
-          <button type="button" className="botao-link" onClick={() => mudarFaixas([...faixas, novaFaixa(valor)])}>
-            <Icone nome="mais" tamanho={16} />
-            Adicionar período
-          </button>
-        )}
-        <small className="dica-campo" aria-live={varias ? 'polite' : undefined}>
-          {varias
-            ? `Ao todo, ${plural(totalDaGrade(valor), 'horário', 'horários')} na semana.`
-            : 'Para horários diferentes em outros dias, como sábado de manhã.'}
-        </small>
+            ) : (
+              <span className="dia-horarios-folga">Sem atendimento</span>
+            )}
+          </div>
+        ))}
       </div>
+      {erros.geral && <small className="erro-campo">{erros.geral}</small>}
+      <small className="dica-campo grade-total" aria-live="polite">
+        {gradeTemDias(valor)
+          ? `Ao todo, ${plural(totalDaGrade(valor), 'horário', 'horários')} de atendimento na semana.`
+          : mensagemSemDias}
+      </small>
     </div>
   );
 }

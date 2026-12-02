@@ -721,17 +721,20 @@ a.botao { text-decoration: none; } /* link com cara de botão (ex.: "Editar cada
 
 /* ---------- Agenda ---------- */
 .navegacao-semana { display: flex; align-items: center; gap: 8px; }
+/* Largura certa para o rótulo mais longo ("28 dez 2026 – 3 jan 2027"): as setas não andam de uma semana para outra. */
 .navegacao-semana strong {
-  min-width: 150px; text-align: center; color: var(--tinta);
+  min-width: 12.75rem; text-align: center; color: var(--tinta);
   font-size: 0.95rem; font-weight: 650; font-variant-numeric: tabular-nums;
 }
 @media (max-width: 767px) {
-  .navegacao-semana { width: 100%; justify-content: space-between; }
+  .navegacao-semana { width: 100%; }
+  .navegacao-semana strong { flex: 1; min-width: 0; }
 }
 
 /* A janela num cartão: no celular, a faixa de dias em cima e a lista embaixo; em telas largas, colunas. */
 .calendario { padding: 0; overflow: hidden; }
-.calendario[aria-busy='true'] .semana { opacity: 0.55; }
+/* Semana nova a caminho: a atual só apaga se demorar (sem piscar quando a resposta é rápida). */
+.calendario[aria-busy='true'] .semana { opacity: 0.55; transition-delay: 0.2s; }
 .tira-dias {
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
   padding: 10px 8px; border-bottom: 1px solid var(--borda); background: var(--superficie-2);
@@ -938,8 +941,83 @@ a.botao { text-decoration: none; } /* link com cara de botão (ex.: "Editar cada
 .card-lista > .vazio { padding: 16px 12px 26px; }
 @media (max-width: 767px) { .card-lista-titulo { padding: 16px 16px 10px; } }
 
-/* Grade de atendimento do professor: os dias da semana em botões que ligam e desligam. */
-.grade-horarios { display: flex; flex-direction: column; gap: 16px; }
+/* Grade de atendimento do professor, dia a dia: cada dia liga e desliga e tem os seus horários (o sábado, os dele). */
+.grade-horarios { display: flex; flex-direction: column; gap: 10px; }
+.semana-horarios {
+  container-type: inline-size;
+  border: 1px solid var(--borda); border-radius: var(--raio-p); background: var(--superficie);
+}
+.dia-horarios {
+  display: grid; grid-template-columns: 9rem minmax(0, 1fr); align-items: start; gap: 8px 16px;
+  padding: 12px 14px; border-top: 1px solid var(--borda);
+}
+.dia-horarios:first-child { border-top: 0; }
+.dia-horarios-nome {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 40px;
+  color: var(--suave); font-size: 0.94rem; font-weight: 550; cursor: pointer;
+}
+.dia-horarios.ativo .dia-horarios-nome { color: var(--tinta); font-weight: 650; }
+.dia-horarios-folga { align-self: center; color: var(--apagado); font-size: 0.88rem; }
+.dia-horarios-corpo { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.intervalo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.intervalo-campos { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.intervalo-campos input[type='time'], .intervalo-campos select {
+  height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--borda-campo);
+  background-color: var(--superficie); color: var(--tinta); font: inherit; font-size: 0.95rem; font-weight: 450;
+  font-variant-numeric: tabular-nums; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.intervalo-campos input[type='time'] { flex: 0 1 7.5rem; min-width: 0; }
+.intervalo-campos select {
+  flex: none; appearance: none; cursor: pointer; padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b645f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 9.5 5.5 5.5 5.5-5.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 9px center;
+}
+.intervalo-campos :is(input, select):hover { border-color: #b9b3ad; }
+.intervalo-campos :is(input, select):focus { outline: none; border-color: var(--tinta); box-shadow: var(--anel); }
+.intervalo-campos [aria-invalid='true'] { border-color: var(--erro); }
+.intervalo-separador { flex: none; color: var(--suave); font-size: 0.88rem; }
+.intervalo-remover { width: 34px; height: 34px; }
+.dia-horarios-acoes { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.dia-horarios-acoes .botao-link { gap: 5px; font-size: 0.86rem; }
+.copiar-horarios {
+  display: flex; flex-direction: column; gap: 10px; padding: 12px;
+  border: 1px solid var(--borda); border-radius: var(--raio-p); background: var(--superficie-2);
+}
+.copiar-titulo { margin: 0; color: var(--tinta); font-size: 0.86rem; font-weight: 600; }
+.copiar-atalhos { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.copiar-atalhos .botao-link { font-size: 0.85rem; }
+.grade-total { display: block; }
+/* Onde a grade é estreita (celular, janela do cadastro): o nome do dia em cima, os horários embaixo. */
+@container (max-width: 520px) {
+  .dia-horarios { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px; }
+  .dia-horarios:not(.ativo) { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  .dia-horarios-folga { text-align: right; }
+  .intervalo-campos { gap: 5px; }
+  .intervalo-campos input[type='time'] { flex: 1 1 0; padding: 0 7px; }
+  .intervalo-campos select { padding: 0 24px 0 8px; background-position: right 6px center; }
+  .intervalo-remover { width: 30px; height: 30px; }
+  /* Estreito é quase sempre o celular, onde tocar no campo já abre o seletor de hora: sem o relógio, a hora cabe. */
+  .intervalo-campos input[type='time'], .intervalo-campos select { font-size: 1rem; }
+  .intervalo-campos input[type='time']::-webkit-calendar-picker-indicator { display: none; }
+}
+/* Interruptor de liga e desliga (um checkbox de verdade: teclado e leitor de tela continuam funcionando). */
+.interruptor {
+  appearance: none; flex: none; position: relative; width: 38px; height: 22px; margin: 0;
+  border-radius: 999px; background: var(--borda-forte); cursor: pointer; transition: background 0.18s;
+}
+.interruptor::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgb(28 25 23 / 25%); transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.interruptor:checked { background: var(--escuro); }
+.interruptor:checked::after { transform: translateX(16px); }
+.interruptor:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .interruptor, .interruptor::after { transition: none; } }
+/* No toque, o campo de hora abre o seletor do aparelho: sem o relógio, cabe a hora inteira; 16px evita o zoom do iPhone. */
+@media (pointer: coarse) {
+  .intervalo-campos input[type='time'], .intervalo-campos select { font-size: 1rem; }
+  .intervalo-campos input[type='time']::-webkit-calendar-picker-indicator { display: none; }
+}
 .dias-semana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .dia-semana {
   display: grid; place-items: center; height: 42px; border-radius: 10px; border: 1px solid var(--borda-campo);
@@ -949,20 +1027,11 @@ a.botao { text-decoration: none; } /* link com cara de botão (ex.: "Editar cada
 .dia-semana:hover { background: var(--hover); }
 .dia-semana.ativo { background: var(--escuro); border-color: var(--escuro); color: #fff; }
 .dia-semana:has(input:focus-visible) { outline: 2px solid var(--tinta); outline-offset: 2px; }
-.grade-resumo { margin-top: -4px; }
-/* Períodos da grade (ex.: semana à tarde e sábado de manhã): com mais de um, cada período num quadro numerado. */
-.faixa-horario { display: flex; flex-direction: column; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.faixa-horario-varias {
-  position: relative; padding: 14px 16px 16px; border: 1px solid var(--borda); border-radius: var(--raio-p);
-  background: var(--superficie-2);
-}
-.faixa-titulo { float: left; width: 100%; padding: 0 40px 0 0; margin: 0 0 -6px; color: var(--tinta); font-size: 0.9rem; font-weight: 650; }
-.faixa-remover { position: absolute; top: 6px; right: 6px; }
-.faixa-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: -4px; }
-.faixa-acoes .botao-link { gap: 4px; }
-/* A grade em períodos dentro da seção de horários da Agenda: respiro entre a grade, o aviso e os botões. */
+.dias-semana-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+/* A grade dentro da seção de horários da Agenda: respiro entre a grade, o aviso e os botões; e entre a lista e o botão. */
 .formulario-secao > .grade-horarios + .dica-campo { display: block; margin-top: 14px; }
 .formulario-secao > .dica-campo + .botoes { margin-top: 12px; }
+.horarios-lista > .lista + .botoes { margin-top: 14px; }
 /* Contato da família com o botão do WhatsApp ao lado (no celular, embaixo). */
 .contato-familia { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 16px; }
 .contato-familia > .informacao { flex: 1 1 260px; margin: 0; }
@@ -976,10 +1045,6 @@ a.botao { text-decoration: none; } /* link com cara de botão (ex.: "Editar cada
 .resumo-grade li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-variant-numeric: tabular-nums; }
 .resumo-grade strong { min-width: 84px; color: var(--tinta); font-weight: 600; }
 .resumo-grade small { color: var(--suave); font-size: 0.86rem; }
-/* Das · Até · Cada aula: três campos curtos, sempre na mesma linha (também no celular). */
-.grade-horas { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
-.grade-horas input[type='time'] { padding: 0 10px; }
-.grade-horas select { padding-left: 12px; padding-right: 32px; background-position: right 10px center; }
 .resumo-horarios { display: flex; flex-direction: column; gap: 2px; }
 .resumo-horarios strong { color: var(--tinta); font-weight: 600; }
 .resumo-horarios small { color: var(--suave); font-size: 0.88rem; }
