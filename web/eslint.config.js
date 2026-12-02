@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default [
-  { ignores: ['node_modules/**', 'dist/**', 'coverage/**'] },
+  { ignores: ['node_modules/**', 'dist/**', 'coverage/**', 'test-results/**', 'playwright-report/**'] },
   js.configs.recommended,
   {
     files: ['**/*.{js,jsx}'],
@@ -29,7 +29,7 @@ export default [
   },
   {
     // Testes e configuração rodam no Node (Vitest), com os globais dele.
-    files: ['**/*.test.{js,jsx}', 'src/setupTests.js', 'src/apoioTestes.js', 'vite.config.js', 'eslint.config.js'],
+    files: ['**/*.test.{js,jsx}', 'src/setupTests.js', 'src/apoioTestes.js', 'vite.config.js', 'eslint.config.js', 'playwright.config.js', 'e2e/**'],
     languageOptions: { globals: { ...globals.node } },
   },
 ];

@@ -133,6 +133,7 @@ Requisição com o token
 | 42 | Login sem revelar quem existe, limite por pessoa, recibo nunca apagado e baixa num UPDATE só | A revisão de código apontou: sem a pessoa, o login respondia antes (sem o bcrypt) e o tempo revelava os usuários; o limite contava "usuário" e "e-mail" separados (10 tentativas em vez de 5); excluir aluno apagava mensalidades pagas, com recibos numerados já entregues; e dois envios da mesma baixa passavam pela conferência ao mesmo tempo | Comparação com o hash de uma senha aleatória quando a pessoa não existe (`hashParaComparar`); chave do limite pela pessoa encontrada (`escola#id`), também no "esqueci minha senha"; `excluir` recusa (409) aluno com mensalidade paga — fica inativo —, e a janela do aluno mostra o motivo; `mensalidades.pagar` grava só se ainda em aberto (UPDATE condicional), e o segundo envio recebe 409 |
 | 43 | Aviso de privacidade público (LGPD) e lint no front | O sistema guarda dados de alunos, muitos menores de idade, e não dizia o que guarda nem como pedir acesso ou exclusão; o front não passava por lint (regras dos hooks do React) | Página `/privacidade`, ligada no pé do login e do cadastro, com dados, finalidades, acesso por perfil, prazos e direitos (texto geral: a escola, controladora, deve revisá-lo); ESLint no `web/` com `react-hooks`, sem nenhum aviso (`--max-warnings 0`), no CI; os quatro efeitos que dependem de propósito só da URL ficam anotados com o motivo |
 | 44 | Produção na AWS: EC2 + Nginx + CloudFront, deploy pelo GitHub Actions via ECR e SSM, backup diário no S3 | A RFC (5.4) pede contêineres Docker em nuvem (AWS/Azure/GCP) publicados por CI/CD com GitHub Actions, Nginx como proxy reverso e nada de deploy manual por ssh/ftp; o RNF07, backup periódico; e a conta é do plano gratuito (US$ 100 em créditos) | Uma EC2 t3.micro em São Paulo com Docker (`deploy/aws/docker-compose.yml`: Nginx → app → MySQL com memória ajustada); CloudFront na frente para o HTTPS sem domínio próprio (firewall só com a lista de origem do CloudFront, e um cabeçalho secreto para só a distribuição do EMMOO passar pelo Nginx; `TRUST_PROXY=2`); um cache sem TTL para a API que inclui o `Authorization` (o CloudFront o tira dos GET sem isso); job `deploy` no CI: OIDC → papel `emmoo-github-deploy` (só ECR e SSM daquele servidor), imagem com a versão do commit, `disparar.sh` manda o servidor baixar os arquivos daquele commit e rodar `atualizar.sh` (segredos do Parameter Store, pull, up, espera o health); backup por timer do systemd (servidor 7 dias, S3 30 dias). MySQL no próprio servidor em vez do RDS para caber nos créditos |
+| 45 | Testes de ponta a ponta no CI (Playwright), saúde com o banco, log de acesso estruturado e limites de disco | Os testes de tela simulam a API, e nada exercitava o sistema inteiro num navegador antes do deploy; a saúde dizia "ok" com o banco fora do ar; em produção não havia registro das requisições; e os logs do Docker e o log binário do MySQL cresceriam até encher o disco do servidor | `web/e2e` com o Playwright: a API em memória entrega o `dist/`, nos projetos computador e celular, em série (o banco em memória é compartilhado), e qualquer erro de página, de console ou 5xx reprova; job `e2e` no CI, exigido pelo `deploy`; `verificarConexao` nos dois repositórios e `/api/health` 503 sem banco; `createRegistroDeRequisicoes` (só em produção); `errorHandler` com a rota; `x-logs` (json-file, 3 × 10 MB) e `--disable-log-bin` nos compose |
 
 ## Rastreabilidade RFC → código
 
@@ -194,14 +195,25 @@ Requisição com o token
   mensalidades, relatórios, histórico e a folha da aula (`AulaPainel`) (API simulada com `vi.mock`, relógio fixo com `vi.setSystemTime`);
   o painel e a confirmação têm testes próprios de teclado e foco (Esc, Tab preso, foco devolvido), e as telas respondem
   à confirmação com `responderConfirmacao` (`src/apoioTestes.js`).
+- **Ponta a ponta (`web/e2e`, Playwright):** o sistema inteiro num navegador, no computador e no celular — a API em
+  memória entrega o front construído, como em produção. Cobre login e permissões dos três perfis, o caminho de um aluno
+  novo até o recibo, o Pix da escola, o aviso de falta com reposição e todas as páginas; qualquer erro de página, de
+  console ou 5xx reprova. No CI, roda depois dos testes da API e do front, e o deploy depende dele (ADR 45).
 
 ## Observabilidade
 
-- Atual: endpoint `GET /api/health` (usado pelo `HEALTHCHECK` do Docker) e logs de erro centralizados no `errorHandler`.
+- `GET /api/health` (usado pelo `HEALTHCHECK` do Docker, pelo deploy e por monitoramento) testa também o banco
+  (`verificarConexao` dos repositórios): com ele fora do ar, responde 503, e o deploy não dá a versão nova por boa.
+- Em produção, `createRegistroDeRequisicoes` (`middlewares/requisicoes.js`) escreve uma linha JSON por requisição da
+  API — método, rota (sem a query string), status, tempo, IP, escola e usuário; nunca o token. O `errorHandler`
+  registra cada erro inesperado com a requisição que falhou (`[erro] GET /api/alunos`).
+- Os logs do Docker têm limite de tamanho (`x-logs` nos compose: 3 arquivos de 10 MB por serviço) e o MySQL roda sem
+  log binário: o disco do servidor (12 GB) não enche com o tempo.
 - Falha cedo e explicada: com `DB_DRIVER=mysql`, a API testa o banco ao iniciar (`conectarPrisma`) e, se não
   conseguir, encerra dizendo o motivo (MySQL desligado, banco não importado, cliente do Prisma não gerado, porta em uso).
   Se o banco cair com a API no ar, as requisições recebem `503 DATABASE_UNAVAILABLE` em vez de `500`.
 - Em desenvolvimento, o proxy do Vite responde `503 API_OFFLINE` (com a instrução para subir a API) quando ela não está rodando.
 - A rotina registra no log o que fez em cada escola (`[rotinas] emmoo: 2 mensalidade(s) gerada(s), 1 alerta(s) registrado(s).`)
   e os erros, sem parar as outras escolas; a tela de mensalidades mostra os alertas pendentes e a última falha de envio.
-- Próximo passo: logs estruturados e métricas (Prometheus + Grafana), com alertas de disponibilidade.
+- Próximo passo: alertas de disponibilidade (ex.: CloudWatch, a partir do `/api/health`), que precisam de um e-mail para
+  receber, e métricas.

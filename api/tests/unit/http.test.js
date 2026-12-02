@@ -155,12 +155,15 @@ describe('tratamento de erros', () => {
     errorHandler(Object.assign(new Error('grande'), { statusCode: 413 }), {}, res, () => {});
     assert.equal(res.statusCode, 413);
   });
-  it('esconde detalhes de erros inesperados e registra no log', () => {
+  it('esconde detalhes de erros inesperados e registra no log, com a requisição que falhou', () => {
     const res = criarRespostaFake();
-    errorHandler(new Error('falha interna'), {}, res, () => {});
+    const antes = logs.length;
+    errorHandler(new Error('falha interna'), { method: 'GET', originalUrl: '/api/alunos?busca=ana' }, res, () => {});
     assert.equal(res.statusCode, 500);
     assert.equal(res.body.error.message, 'Erro interno do servidor.');
-    assert.equal(logs.length, 1);
+    assert.deepEqual(logs.slice(antes), ['[erro] GET /api/alunos']); // sem a query string
+    errorHandler(new Error('sem requisição'), {}, criarRespostaFake(), () => {});
+    assert.equal(logs.at(-1), '[erro]');
   });
   it('responde 503 quando o banco de dados está fora do ar', () => {
     const erros = [

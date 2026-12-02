@@ -166,6 +166,23 @@ describe('AlunosPage — painel do aluno', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Cadastro de Ana Beatriz inativado. 2 mensalidades canceladas.');
   });
 
+  it('recusa da API ao inativar aparece na janela do aluno (não atrás dela); a ação seguinte apaga o motivo', async () => {
+    api.patch.mockRejectedValueOnce(new Error('O aluno já está inativo.'));
+    renderizar();
+    await screen.findByText('Ana Beatriz');
+    abrirAluno('Ana Beatriz');
+    fireEvent.click(screen.getByRole('button', { name: 'Inativar aluno' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Inativar' }));
+    const janela = screen.getByRole('dialog');
+    expect(await within(janela).findByRole('alert')).toHaveTextContent('O aluno já está inativo.');
+
+    api.patch.mockResolvedValueOnce({ aulasCanceladas: 0, mensalidadesCanceladas: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'Inativar aluno' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Inativar' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Cadastro de Ana Beatriz inativado.');
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('aluno inativo: reativar no painel, sem aulas para devolver', async () => {
     api.patch.mockResolvedValue({ status: 'ativo', aulasRestauradas: 0, aulasNaoRestauradas: 0 });
     renderizar();

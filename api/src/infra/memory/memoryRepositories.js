@@ -405,5 +405,8 @@ export function createMemoryRepositories() {
     };
   }
 
-  return { escolas, redefinicoesDeSenha, paraEscola };
+  // Em memória, o "banco" está sempre no ar: o endpoint de saúde usa a mesma interface do Prisma.
+  const verificarConexao = async () => {};
+
+  return { escolas, redefinicoesDeSenha, paraEscola, verificarConexao };
 }

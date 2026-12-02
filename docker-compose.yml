@@ -3,10 +3,20 @@
 # Antes da primeira vez: copie .env.example para .env (nesta pasta) e preencha os segredos.
 # Uso: docker compose up --build   →   http://localhost:8080
 # Primeira escola (com o cadastro público fechado): docker compose exec app npm run escola:criar -- --help (ver README)
+
+# Logs do Docker com limite: até 3 arquivos de 10 MB por serviço (sem isso, crescem até encher o disco).
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: mysql:8.0
+    logging: *logs
     restart: unless-stopped
+    command: ["--disable-log-bin"] # sem réplicas: o log binário só ocuparia disco
     environment:
       MYSQL_DATABASE: emmoo
       MYSQL_USER: emmoo
@@ -23,6 +33,7 @@ services:
 
   app:
     build: .
+    logging: *logs
     restart: unless-stopped
     environment:
       DB_DRIVER: mysql
@@ -41,6 +52,7 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
+    logging: *logs
     restart: unless-stopped
     ports:
       - "${PORTA:-8080}:80"

@@ -106,6 +106,18 @@ describe('repositórios Prisma — escolas', () => {
     });
   });
 
+  it('verificarConexao: uma consulta simples ao banco (a saúde da API); o erro do banco segue adiante', async () => {
+    const prisma = criarPrismaFake({ 'escola.count': 3 });
+    await createPrismaRepositories(prisma).verificarConexao();
+    assert.deepEqual(prisma.chamadas.map(([nome]) => nome), ['escola.count']);
+    const foraDoAr = criarPrismaFake({
+      'escola.count': () => {
+        throw new Error("Can't reach database server");
+      },
+    });
+    await assert.rejects(createPrismaRepositories(foraDoAr).verificarConexao(), /Can't reach database server/);
+  });
+
   it('outros erros do banco seguem adiante', async () => {
     const prisma = criarPrismaFake({
       'escola.create': () => {

@@ -1,9 +1,18 @@
 # Produção na AWS (EC2 em sa-east-1): Nginx (proxy reverso) → EMMOO (imagem do ECR) → MySQL.
 # Na frente de tudo, o CloudFront dá o HTTPS. Este arquivo chega ao servidor pelo deploy do GitHub Actions, junto
 # com o atualizar.sh, que escreve o .env a partir do Parameter Store (os segredos nunca ficam no repositório).
+
+# Logs do Docker com limite: até 3 arquivos de 10 MB por serviço (sem isso, crescem até encher o disco).
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   nginx:
     image: nginx:1.27-alpine
+    logging: *logs
     restart: always
     ports:
       - "80:80"
@@ -16,6 +25,7 @@ services:
 
   app:
     image: ${IMAGEM:?}
+    logging: *logs
     restart: always
     environment:
       DB_DRIVER: mysql
@@ -34,9 +44,11 @@ services:
 
   db:
     image: mysql:8.0
+    logging: *logs
     restart: always
-    # Servidor com 1 GB de memória: sem performance_schema e com cache menor (o banco de uma escola é pequeno).
-    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=64M", "--max-connections=30", "--skip-name-resolve"]
+    # Servidor com 1 GB de memória: sem performance_schema e com cache menor (o banco de uma escola é pequeno). Sem o
+    # log binário (só serve a réplicas, que não existem): ele cresceria no disco por 30 dias.
+    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=64M", "--max-connections=30", "--skip-name-resolve", "--disable-log-bin"]
     environment:
       MYSQL_DATABASE: emmoo
       MYSQL_USER: emmoo

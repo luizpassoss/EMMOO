@@ -29,7 +29,8 @@ export function createErrorHandler({ logger = console } = {}) {
     if (Number.isInteger(status) && status >= 400 && status < 500) {
       return res.status(status).json({ error: { code: 'BAD_REQUEST', message: 'Requisição inválida.' } });
     }
-    logger.error(err);
+    // Com a requisição que falhou: em produção, é por ela que se acha o erro no log.
+    logger.error(`[erro] ${req?.method ?? ''} ${(req?.originalUrl ?? '').split('?')[0]}`.trim(), err);
     if (bancoIndisponivel(err)) {
       return res.status(503).json({
         error: { code: 'DATABASE_UNAVAILABLE', message: 'Banco de dados indisponível. Tente novamente em instantes.' },

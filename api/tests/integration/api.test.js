@@ -56,10 +56,10 @@ describe('API EMMOO — ponta a ponta', () => {
     responsavel = await logar('mary@emmoo.com.br', 'emmoo123');
   });
 
-  it('GET /health responde ok', async () => {
+  it('GET /health responde ok, com o banco junto', async () => {
     const { status, body } = await chamar('GET', '/health');
     assert.equal(status, 200);
-    assert.equal(body.status, 'ok');
+    assert.deepEqual([body.status, body.banco], ['ok', 'ok']);
   });
 
   it('login: credenciais inválidas (401), campos ausentes (400) e sucesso sem expor senha', async () => {

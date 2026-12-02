@@ -135,6 +135,18 @@ export default function AlunosPage() {
     }
   }
 
+  /**
+   * As ações sobre o aluno partem da janela dele: o motivo de uma recusa aparece nela — no aviso da página, ficaria
+   * escondido atrás da janela. Cada ação nova apaga o motivo da anterior.
+   */
+  function limparErroDaAcao() {
+    setErrosForm(({ geral: _anterior, ...resto }) => resto);
+  }
+  function mostrarErroDaAcao(aluno, erro) {
+    if (editandoId === aluno.id) setErrosForm({ geral: erro.message });
+    else setErro(erro.message);
+  }
+
   /** Mensalidades em aberto do aluno (pendentes e atrasadas), para oferecer cancelá-las junto; sem acesso, nenhuma. */
   async function cobrancasEmAberto(aluno) {
     try {
@@ -166,6 +178,7 @@ export default function AlunosPage() {
     });
     if (!resposta) return;
     const cancelarMensalidades = resposta.opcao === true;
+    limparErroDaAcao();
     try {
       const { aulasCanceladas = 0, mensalidadesCanceladas = 0 } = await api.patch(`/alunos/${aluno.id}/inativar`, {
         cancelarMensalidades,
@@ -180,12 +193,13 @@ export default function AlunosPage() {
       setAviso(partes.join(' '));
       await carregar();
     } catch (e) {
-      setErro(e.message);
+      mostrarErroDaAcao(aluno, e);
     }
   }
 
   /** Reativar devolve à agenda as aulas que a inativação cancelou; o aviso diz o que voltou e o que não. */
   async function reativar(aluno) {
+    limparErroDaAcao();
     try {
       const { aulasRestauradas = 0, aulasNaoRestauradas = 0 } = (await api.patch(`/alunos/${aluno.id}/reativar`)) ?? {};
       const partes = [`Cadastro de ${aluno.nome} reativado.`];
@@ -199,7 +213,7 @@ export default function AlunosPage() {
       setAviso(partes.join(' '));
       await carregar();
     } catch (e) {
-      setErro(e.message);
+      mostrarErroDaAcao(aluno, e);
     }
   }
 
@@ -212,6 +226,7 @@ export default function AlunosPage() {
       perigo: true,
     });
     if (!confirmado) return;
+    limparErroDaAcao();
     try {
       const { aulasExcluidas = 0 } = (await api.delete(`/alunos/${aluno.id}`)) ?? {};
       if (editandoId === aluno.id) fecharPainel();
@@ -220,9 +235,7 @@ export default function AlunosPage() {
       await carregar(); // a lista atualiza antes do aviso, para ele não anunciar algo ainda visível
       setAviso(`Cadastro de ${aluno.nome} excluído permanentemente.${detalhe}`);
     } catch (e) {
-      // A exclusão parte da janela do aluno: o motivo da recusa (ex.: mensalidades pagas) aparece nela.
-      if (editandoId === aluno.id) setErrosForm({ geral: e.message });
-      else setErro(e.message);
+      mostrarErroDaAcao(aluno, e); // ex.: mensalidades pagas
     }
   }
 

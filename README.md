@@ -304,9 +304,18 @@ cd ..\web
 npm test
 npm run test:coverage   # falha se a cobertura ficar abaixo de 25%
 npm run lint            # inclui as regras dos hooks do React; falha com qualquer aviso
+
+npm run build           # os testes de ponta a ponta usam o front construído
+npm run test:e2e        # o sistema inteiro num navegador (computador e celular), com o Chrome instalado
 ```
 
 As metas seguem a direção da linha Web App: **75% no backend e 25% no frontend**.
+
+Os **testes de ponta a ponta** ([web/e2e](web/e2e), Playwright) sobem a API em memória entregando o front construído,
+como em produção, e percorrem, no computador e no celular: login e permissões de cada perfil; o caminho de um aluno
+novo (plano, cadastro, aulas semanais, mensalidade, pagamento e recibo); o Pix da escola; o aviso de falta com
+reposição; e todas as páginas de cada perfil. Qualquer erro de página, no console ou resposta 5xx da API reprova o
+teste. No CI, eles rodam depois dos testes da API e do front, e o deploy só acontece se passarem.
 
 ## API — endpoints disponíveis
 
@@ -406,6 +415,10 @@ Navegador ──HTTPS──► CloudFront ──► EC2 em São Paulo: Nginx (pr
   acesso). Para mais escolas: `docker compose exec app npm run escola:criar -- ...` no servidor.
 - **Acesso ao servidor:** console da AWS → EC2 → `emmoo-producao` → Conectar → Session Manager (sem senha nem chave).
   Logs: `cd /opt/emmoo && sudo docker compose logs -f app`.
+- **Observabilidade:** `/api/health` testa também o banco (503 se ele cair — o Docker e o deploy percebem); a API
+  registra uma linha JSON por requisição (método, rota sem a query string, status, tempo, escola e usuário — nunca o
+  token), e cada erro inesperado com a rota que falhou. Ex.: `docker compose logs app | grep '"status":5'`. Os logs
+  do Docker têm limite (3 arquivos de 10 MB por serviço) e o MySQL roda sem log binário, para não encher o disco.
 - **Custo:** máquina t3.micro, disco de 12 GB, IP fixo e CloudFront — cerca de US$ 17–19 por mês, pagos com os
   créditos do plano gratuito da AWS (que não cobra o cartão). Quando os créditos ou o plano acabarem, é preciso passar
   para o plano pago para o sistema continuar no ar.
@@ -438,7 +451,9 @@ Navegador ──HTTPS──► CloudFront ──► EC2 em São Paulo: Nginx (pr
 - [x] Pronto para produção: imagem única (API + front), segredos obrigatórios, sem dados de demonstração, primeira
   escola por comando, aviso de privacidade e lint também no front
 - [x] Deploy em nuvem (AWS) com CI/CD pelo GitHub Actions, Nginx como proxy reverso, HTTPS e backup diário
-- [ ] Observabilidade: logs estruturados, métricas e alertas de disponibilidade
+- [x] Testes de ponta a ponta no navegador (computador e celular) no CI, antes do deploy
+- [x] Observabilidade: saúde com o banco, log de acesso estruturado e logs com limite de tamanho
+- [ ] Alertas de disponibilidade por e-mail (dependem de um endereço para receber)
 
 ## Documentação
 

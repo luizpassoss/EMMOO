@@ -46,7 +46,7 @@ a partir do Parameter Store, atualiza os containers e espera `/api/health`.
 
 Pelo console: EC2 → `emmoo-producao` → Conectar → Session Manager. Depois `sudo -i` e `cd /opt/emmoo`.
 
-- Logs: `docker compose logs -f app`
+- Logs: `docker compose logs -f app` (uma linha JSON por requisição; só os erros: `docker compose logs app | grep '"status":5'`)
 - Nova escola: `docker compose exec app npm run escola:criar -- --nome "..." --codigo ... --responsavel "..." --email ...`
 - Testar o e-mail: `docker compose exec app npm run email:testar -- --para alguem@exemplo.com`
 - Backup agora: `emmoo-backup` · próximos: `systemctl list-timers emmoo-backup.timer`

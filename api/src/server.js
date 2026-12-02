@@ -22,6 +22,9 @@ try {
     trustProxy: env.trustProxy,
     appUrl: env.appUrl,
     pastaDoFront: env.pastaDoFront,
+    verificarBanco: repositories.verificarConexao,
+    // Em produção, uma linha JSON por requisição (método, rota, status, tempo, escola e usuário).
+    registrarRequisicoes: env.nodeEnv === 'production',
   });
 
   app

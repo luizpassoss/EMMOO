@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { createAuthMiddleware } from './middlewares/auth.js';
 import { createErrorHandler, notFound } from './middlewares/errorHandler.js';
 import { servirFront } from './middlewares/front.js';
+import { createRegistroDeRequisicoes } from './middlewares/requisicoes.js';
 import { createAlunoController } from './modules/alunos/aluno.controller.js';
 import { alunoRoutes } from './modules/alunos/aluno.routes.js';
 import { createAulaController } from './modules/aulas/aula.controller.js';
@@ -37,6 +38,7 @@ import { usuarioRoutes } from './modules/usuarios/usuario.routes.js';
  * Monta a aplicação Express (sem abrir porta), o que permite testá-la de ponta a ponta.
  * `auth` e `escolas` são globais; o resto usa os serviços da escola do usuário (`req.servicos`).
  * Com `pastaDoFront` (produção), entrega também o front construído, na mesma origem da API.
+ * `verificarBanco` responde se o banco está no ar (saúde); `registrarRequisicoes` liga o log de acesso (produção).
  */
 export function createApp({
   auth,
@@ -47,6 +49,8 @@ export function createApp({
   trustProxy = false,
   appUrl = 'http://localhost:5173',
   pastaDoFront = null,
+  verificarBanco = async () => {},
+  registrarRequisicoes = false,
   logger = console,
 }) {
   const app = express();
@@ -60,6 +64,7 @@ export function createApp({
   // O nome do arquivo dos PDFs (recibo, relatório) vem no Content-Disposition: o front em outra origem precisa lê-lo.
   app.use(cors({ origin: corsOrigin, exposedHeaders: ['Content-Disposition'] }));
   app.use(express.json({ limit: '100kb' }));
+  if (registrarRequisicoes) app.use(createRegistroDeRequisicoes({ logger }));
 
   const { authenticate, authorize } = createAuthMiddleware(tokenService, {
     servicosDaEscola,
@@ -68,9 +73,17 @@ export function createApp({
   const protegidas = { authenticate, authorize };
   const daEscola = (nome) => (req) => req.servicos[nome];
 
-  // Observabilidade: endpoint de saúde usado por monitoramento e pelo pipeline de deploy.
-  app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', servico: 'emmoo-api', timestamp: new Date().toISOString() });
+  // Observabilidade: endpoint de saúde usado pelo Docker, pelo deploy e por monitoramento. Testa o banco: com ele fora
+  // do ar, a API não está de fato funcionando (503), e o deploy não dá a versão nova por boa.
+  app.get('/api/health', async (req, res) => {
+    const timestamp = new Date().toISOString();
+    try {
+      await verificarBanco();
+      res.json({ status: 'ok', servico: 'emmoo-api', banco: 'ok', timestamp });
+    } catch (erro) {
+      logger.error(`[saude] banco indisponível: ${erro?.message ?? erro}`);
+      res.status(503).json({ status: 'erro', servico: 'emmoo-api', banco: 'indisponivel', timestamp });
+    }
   });
 
   app.use('/api/escolas', escolaRoutes({ controller: createEscolaController(escolas) }));

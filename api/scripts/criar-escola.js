@@ -22,7 +22,15 @@ const OPCOES = {
   email: { type: 'string' },
   login: { type: 'string' },
   senha: { type: 'string' },
+  help: { type: 'boolean', short: 'h' },
 };
+
+export const AJUDA = `Cria uma escola e o acesso de quem a coordena (no MySQL de DATABASE_URL).
+
+  npm run escola:criar -- --nome "Escola de Música EMMOO" --codigo emmoo --responsavel "Lucimara"
+    --email lucimara@escola.com.br [--login admin] [--senha "..."]
+
+Sem --senha, gera uma senha provisória e a mostra uma vez (trocada no primeiro acesso, em Minha conta).`;
 
 export const gerarSenha = () => randomBytes(10).toString('base64url'); // 14 caracteres
 
@@ -42,6 +50,10 @@ export async function criarEscola(escolas, valores, { senhaAleatoria = gerarSenh
 
 async function principal(argv) {
   const { values } = parseArgs({ args: argv, options: OPCOES, strict: true });
+  if (values.help) {
+    console.log(AJUDA);
+    return;
+  }
   // Este comando existe para o banco de verdade: o cadastro fica aberto só para ele, e as rotinas não rodam.
   const env = loadEnv({ ...process.env, CADASTRO_ESCOLAS: 'aberto', ROTINAS: 'desligadas' });
   if (env.dbDriver !== 'mysql') {

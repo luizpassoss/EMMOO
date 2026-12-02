@@ -4,7 +4,7 @@ import { createMemoryRepositories } from '../../src/infra/memory/memoryRepositor
 import { createAuthService } from '../../src/modules/auth/auth.service.js';
 import { createEscolaService } from '../../src/modules/escolas/escola.service.js';
 import { ValidationError } from '../../src/shared/errors.js';
-import { criarEscola, gerarSenha } from '../../scripts/criar-escola.js';
+import { AJUDA, criarEscola, gerarSenha } from '../../scripts/criar-escola.js';
 import { hasherFake, tokenServiceFake } from '../helpers/fakes.js';
 
 function servico() {
@@ -37,6 +37,10 @@ describe('npm run escola:criar — a escola de produção, sem usuários de demo
       assert.deepEqual(erro.details.map((detalhe) => detalhe.campo), ['codigo', 'email']);
       return true;
     });
+  });
+
+  it('--help explica o uso (com os campos obrigatórios)', () => {
+    for (const campo of ['--nome', '--codigo', '--responsavel', '--email', '--login', '--senha']) assert.ok(AJUDA.includes(campo), campo);
   });
 
   it('a senha gerada é aleatória e longa o bastante', () => {

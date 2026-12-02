@@ -408,5 +408,10 @@ export function createPrismaRepositories(prisma = new PrismaClient()) {
     };
   }
 
-  return { escolas, redefinicoesDeSenha, paraEscola };
+  /** O banco responde? (endpoint de saúde: o Docker e o deploy só consideram a API no ar com o banco junto). */
+  const verificarConexao = async () => {
+    await prisma.escola.count();
+  };
+
+  return { escolas, redefinicoesDeSenha, paraEscola, verificarConexao };
 }

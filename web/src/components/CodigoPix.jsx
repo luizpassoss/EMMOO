@@ -46,7 +46,8 @@ export default function CodigoPix({ copiaECola, qrCodeSvg }) {
           <Icone nome={copiado ? 'confirmado' : 'copiar'} tamanho={18} />
           {copiado ? 'Código copiado' : 'Copiar código'}
         </button>
-        <span className="sr-only" role="status">
+        {/* Anunciado pelo leitor de tela sem disputar com o aviso da página (o "status" dela). */}
+        <span className="sr-only" aria-live="polite">
           {copiado ? 'Código copiado.' : copiado === false ? 'Não foi possível copiar: o código está selecionado.' : ''}
         </span>
         {copiado === false && <small className="dica-campo">O código está selecionado: copie pelo menu do aparelho.</small>}

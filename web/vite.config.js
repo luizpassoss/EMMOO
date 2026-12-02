@@ -34,6 +34,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Só os testes de tela (src/); os de navegador de ponta a ponta (e2e/) rodam pelo Playwright.
+    include: ['src/**/*.test.{js,jsx}'],
     setupFiles: ['./src/setupTests.js'],
     css: false,
     coverage: {
