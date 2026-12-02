@@ -99,6 +99,7 @@ model Escola {
   solicitacoes        Solicitacao[]
   mensalidades        Mensalidade[]
   feriados            Feriado[]
+  ausencias           Ausencia[]
   alertas             Alerta[]
   redefinicoesDeSenha RedefinicaoSenha[]
 
@@ -118,6 +119,25 @@ model Feriado {
 
   @@index([escolaId, inicio])
   @@map("feriado")
+}
+
+/// Ausência de um professor (férias, atestado…): as aulas do período foram canceladas pela escola, com direito a
+/// reposição, e nada novo é marcado com ele nesses dias. Remover a ausência só tira esse bloqueio.
+model Ausencia {
+  id          Int      @id @default(autoincrement())
+  escolaId    Int      @map("escola_id")
+  professorId Int      @map("professor_id")
+  inicio      DateTime @db.Date
+  fim         DateTime @db.Date
+  motivo      String?  @db.VarChar(80)
+  criadoEm    DateTime @default(now()) @map("criado_em")
+
+  escola    Escola  @relation(fields: [escolaId], references: [id])
+  professor Usuario @relation(fields: [professorId], references: [id])
+
+  @@index([escolaId, inicio])
+  @@index([professorId, inicio])
+  @@map("ausencia")
 }
 
 model Usuario {
@@ -141,6 +161,7 @@ model Usuario {
   alunosResponsavel   Aluno[]
   horariosDisponiveis HorarioDisponivel[]
   aulas               Aula[]
+  ausencias           Ausencia[]
   redefinicoesDeSenha RedefinicaoSenha[]
 
   // E-mail e usuário são únicos dentro da escola: duas escolas podem ter cada uma o seu "admin".
@@ -168,16 +189,20 @@ model Plano {
 }
 
 model Aluno {
-  id            Int         @id @default(autoincrement())
-  escolaId      Int         @map("escola_id")
-  nome          String      @db.VarChar(120)
-  contato       String      @db.VarChar(120)
-  instrumento   String      @db.VarChar(60)
-  status        StatusAluno @default(ativo)
-  planoId       Int         @map("plano_id")
-  usuarioRespId Int?        @map("usuario_resp_id")
-  criadoEm      DateTime    @default(now()) @map("criado_em")
-  atualizadoEm  DateTime    @updatedAt @map("atualizado_em")
+  id             Int         @id @default(autoincrement())
+  escolaId       Int         @map("escola_id")
+  nome           String      @db.VarChar(120)
+  contato        String      @db.VarChar(120)
+  instrumento    String      @db.VarChar(60)
+  status         StatusAluno @default(ativo)
+  planoId        Int         @map("plano_id")
+  usuarioRespId  Int?        @map("usuario_resp_id")
+  /// Opcional: aniversários no painel e a idade no histórico.
+  dataNascimento DateTime?   @map("data_nascimento") @db.Date
+  /// Opcional, só para a escola (coordenação e professores): o que ajuda nas aulas.
+  observacoes    String?     @db.VarChar(500)
+  criadoEm       DateTime    @default(now()) @map("criado_em")
+  atualizadoEm   DateTime    @updatedAt @map("atualizado_em")
 
   escola       Escola        @relation(fields: [escolaId], references: [id])
   plano        Plano         @relation(fields: [planoId], references: [id])

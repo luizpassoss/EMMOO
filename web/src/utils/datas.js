@@ -123,6 +123,12 @@ export function nomeDoMes(mes, { maiuscula = false } = {}) {
   return `${maiuscula ? nome[0].toUpperCase() + nome.slice(1) : nome} de ${ano}`;
 }
 
+/** Idade em anos completos na data `hoje` ("AAAA-MM-DD"): ("2016-03-09", "2026-10-07") → 10. */
+export function idade(dataNascimento, hoje = hojeISO()) {
+  const anos = Number(hoje.slice(0, 4)) - Number(dataNascimento.slice(0, 4));
+  return hoje.slice(5) < dataNascimento.slice(5) ? anos - 1 : anos;
+}
+
 /** Hora de término: ("14:00", 45) → "14:45". */
 export function horaFim(hora, duracaoMin) {
   const [horas, minutos] = hora.split(':').map(Number);

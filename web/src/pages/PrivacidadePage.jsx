@@ -40,14 +40,14 @@ export default function PrivacidadePage() {
         <h2>Quais dados são guardados</h2>
         <ul>
           <li>
-            <strong>Alunos:</strong> nome, contato (telefone ou e-mail), instrumento, plano, aulas, presenças, faltas,
+            <strong>Alunos:</strong> nome, contato (telefone ou e-mail), data de nascimento e observações da equipe (se informadas; as observações só a coordenação e os professores veem), instrumento, plano, aulas, presenças, faltas,
             reposições e o registro do conteúdo de cada aula.
           </li>
           <li>
             <strong>Responsáveis:</strong> nome, e-mail, telefone (se informado), os alunos de quem cuidam e as mensalidades deles.
           </li>
           <li>
-            <strong>Equipe:</strong> nome, e-mail, telefone (se informado), usuário de acesso e, dos professores, os instrumentos que ensinam e os horários de atendimento.
+            <strong>Equipe:</strong> nome, e-mail, telefone (se informado), usuário de acesso e, dos professores, os instrumentos que ensinam, os horários de atendimento e as ausências (período e motivo).
           </li>
           <li>
             <strong>Senhas:</strong> guardadas cifradas (hash) — ninguém, nem a escola, consegue lê-las.

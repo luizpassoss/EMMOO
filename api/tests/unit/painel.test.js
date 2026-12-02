@@ -3,6 +3,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { createAulaService } from '../../src/modules/aulas/aula.service.js';
 import { createHistoricoService } from '../../src/modules/historico/historico.service.js';
 import {
+  aniversariantesDoMes,
   createIndicadorService,
   percentualDePresenca,
   proximaDataSemanal,
@@ -90,6 +91,7 @@ describe('IndicadorService (RF13)', () => {
       inadimplencia: { quantidade: 0, valor: 0 },
       mesAtual: { mes: '2026-10', previsto: 0, recebido: 0, geradas: 0 },
       alunosParaAgendar: [], // os dois têm aulas semanais marcadas por mais de duas semanas
+      aniversariantes: [], // ninguém com data de nascimento no seed
     });
 
     await s.aulas.registrarPresenca(1, { status: 'realizada' }, PROFESSOR);
@@ -145,6 +147,27 @@ describe('IndicadorService (RF13)', () => {
   });
 });
 
+describe('aniversariantes do mês', () => {
+  it('alunos que fazem aniversário no mês, por dia, com a idade que completam', () => {
+    const aluno = (id, nome, dataNascimento) => ({ id, nome, dataNascimento });
+    const alunos = [
+      aluno(1, 'Ana', '2016-10-21'),
+      aluno(2, 'Bia', '2010-10-03'),
+      aluno(3, 'Caio', '2012-11-03'), // outro mês
+      aluno(4, 'Duda', null),
+      aluno(5, 'Elis', '2018-10-03'),
+    ];
+    assert.deepEqual(aniversariantesDoMes(alunos, '2026-10-07'), [
+      { id: 2, nome: 'Bia', data: '2026-10-03', idade: 16 },
+      { id: 5, nome: 'Elis', data: '2026-10-03', idade: 8 },
+      { id: 1, nome: 'Ana', data: '2026-10-21', idade: 10 },
+    ]);
+    assert.deepEqual(aniversariantesDoMes([aluno(6, 'Fred', '2012-02-29')], '2027-02-10'), [
+      { id: 6, nome: 'Fred', data: '2027-02-29', idade: 15 }, // 29/02 aparece no dia 29
+    ]);
+  });
+});
+
 describe('HistoricoService (RF14)', () => {
   it('coordenação: aulas com presença e diário, próximas, reposições, avisos e mensalidades', async () => {
     const s = servicos();
@@ -161,7 +184,9 @@ describe('HistoricoService (RF14)', () => {
       nome: 'Ana Beatriz',
       instrumento: 'Violino',
       status: 'ativo',
+      dataNascimento: null,
       contato: '(47) 99999-0001',
+      observacoes: null,
       plano: { id: 1, nome: 'Particular · 1 aula por semana' },
       responsavel: { id: 3, nome: 'Mary' },
     });
@@ -224,7 +249,14 @@ describe('HistoricoService (RF14)', () => {
 
   it('responsável: só dos dependentes, sem revelar os outros alunos', async () => {
     const s = servicos();
-    assert.equal((await s.historico.doAluno(1, MARY)).aluno.nome, 'Ana Beatriz');
+    await repos.alunos.update(1, { dataNascimento: '2016-03-09', observacoes: 'Nota só da escola.' });
+    const daMary = (await s.historico.doAluno(1, MARY)).aluno;
+    assert.equal(daMary.nome, 'Ana Beatriz');
+    // A família vê a data de nascimento (e o contato que ela mesma deu), mas não as observações da equipe.
+    assert.equal(daMary.dataNascimento, '2016-03-09');
+    assert.equal('observacoes' in daMary, false);
+    assert.equal((await s.historico.doAluno(1, COORDENACAO)).aluno.observacoes, 'Nota só da escola.');
+    assert.equal((await s.historico.doAluno(1, PROFESSOR)).aluno.observacoes, 'Nota só da escola.');
     await assert.rejects(s.historico.doAluno(2, MARY), NotFoundError);
     await assert.rejects(s.historico.doAluno(999, COORDENACAO), NotFoundError);
     await assert.rejects(s.historico.doAluno('x', COORDENACAO), ValidationError);
@@ -284,10 +316,16 @@ describe('RelatorioService (RF15)', () => {
         { aluno: 'Pedro Henrique', aulas: 4, presencas: 0, faltas: 1, reposicoes: 0, percentual: 0 },
       ],
     });
+    // O mês do professor: 7 aulas (3 da Ana e 4 do Pedro), 1 dada (45 min ≈ 0,8 h), 1 falta do aluno.
+    assert.deepEqual(relatorio.porProfessor, [
+      { professor: 'Luiz', aulas: 7, realizadas: 1, faltas: 1, reposicoes: 0, aRegistrar: 0, horas: 0.8 },
+    ]);
 
     relogio = { hoje: '2026-10-13', agora: '09:30' };
     const depois = await servicos().relatorios.mensal({});
     assert.deepEqual([depois.mes, depois.financeiro.atrasado, depois.mensalidades[1].situacao], ['2026-10', 112, 'Atrasada']);
+    // A aula da Ana de 12/10 já passou e ninguém registrou a presença.
+    assert.equal(depois.porProfessor[0].aRegistrar, 1);
     assert.deepEqual((await servicos().relatorios.mensal({ mes: '2026-08' })).mensalidades, []);
     await assert.rejects(servicos().relatorios.mensal({ mes: '2026-13' }), ValidationError);
   });

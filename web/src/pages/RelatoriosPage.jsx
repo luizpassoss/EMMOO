@@ -7,17 +7,19 @@ import { formatarDataCompleta, nomeDoMes } from '../utils/datas.js';
 import { formatarMoeda, formatarPercentual, plural } from '../utils/format.js';
 
 const CLASSE_SITUACAO = { Paga: 'paga', Pendente: 'pendente', Atrasada: 'atrasada', Cancelada: 'cancelada' };
+/** 2.5 → "2,5 h"; 0 → "0 h". */
+const formatarHoras = (horas) => `${String(horas).replace('.', ',')} h`;
 
 /**
  * RF15 — relatório mensal da coordenação: o financeiro (previsto, recebido, em aberto e em atraso, com cada
- * mensalidade) e a presença por aluno. O mesmo conteúdo sai em PDF, para arquivar ou enviar, e em planilha (CSV)
+ * mensalidade), a presença por aluno e o mês de cada professor. O mesmo conteúdo sai em PDF, para arquivar ou enviar, e em planilha (CSV)
  * para a contabilidade — abre direto no Excel, com acentos, vírgula decimal e datas dd/mm/aaaa.
  */
 export default function RelatoriosPage() {
   const [mes, mudarMes, atual] = useMes();
   const [relatorio, setRelatorio] = useState(null);
   const [erro, setErro] = useState('');
-  const [baixando, setBaixando] = useState(''); // 'pdf' | 'mensalidades' | 'presenca' enquanto o arquivo é gerado
+  const [baixando, setBaixando] = useState(''); // 'pdf' | 'mensalidades' | 'presenca' | 'professores' enquanto gera
 
   useEffect(() => {
     let ativo = true;
@@ -219,6 +221,64 @@ export default function RelatoriosPage() {
             )}
             <p className="nota-rodape">
               A presença considera as aulas já registradas (presença ou falta). Gerado em {relatorio.geradoEm}.
+            </p>
+          </article>
+
+          {/* O mês de cada professor: base para acompanhar a equipe e calcular o pagamento. */}
+          <article className="card">
+            <div className="card-cabecalho">
+              <h2>Por professor</h2>
+              {relatorio.porProfessor?.length > 0 && botaoPlanilha('professores', 'professores')}
+            </div>
+            {!relatorio.porProfessor?.length ? (
+              <Vazio icone="usuario" titulo="Nenhuma aula neste mês." />
+            ) : (
+              <div className="tabela-rolagem">
+                <table className="tabela tabela-professores">
+                  <thead>
+                    <tr>
+                      <th scope="col">Professor(a)</th>
+                      <th scope="col" className="numero">
+                        Aulas
+                      </th>
+                      <th scope="col" className="numero">
+                        Realizadas
+                      </th>
+                      <th scope="col" className="numero">
+                        Faltas
+                      </th>
+                      <th scope="col" className="numero">
+                        Reposições
+                      </th>
+                      <th scope="col" className="numero">
+                        Sem registro
+                      </th>
+                      <th scope="col" className="numero">
+                        Horas dadas
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {relatorio.porProfessor.map((linha, indice) => (
+                      <tr key={`${linha.professor}-${indice}`}>
+                        <th scope="row">{linha.professor}</th>
+                        <td className="numero" data-rotulo="Aulas">{linha.aulas}</td>
+                        <td className="numero" data-rotulo="Realizadas">{linha.realizadas}</td>
+                        <td className="numero" data-rotulo="Faltas">{linha.faltas}</td>
+                        <td className="numero" data-rotulo="Reposições">{linha.reposicoes}</td>
+                        <td className={`numero${linha.aRegistrar > 0 ? ' numero-atencao' : ''}`} data-rotulo="Sem registro">
+                          {linha.aRegistrar}
+                        </td>
+                        <td className="numero" data-rotulo="Horas dadas">{formatarHoras(linha.horas)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="nota-rodape">
+              Faltas são dos alunos. "Sem registro": aulas que já passaram sem presença ou falta registrada. As horas
+              contam só as aulas realizadas.
             </p>
           </article>
         </>

@@ -1,11 +1,13 @@
 import {
   aulasForaDosHorarios,
+  ausenciaNaData,
   calcularHorariosLivres,
   feriadoNaData,
   horariosSeSobrepoem,
   jaComecou,
   PERIODO_MAXIMO_DIAS,
   planejarTrocaDeGrade,
+  SEM_AUSENCIAS,
 } from '../../domain/agenda.js';
 import { horaAtual, hojeISO } from '../../shared/datas.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
@@ -34,24 +36,44 @@ export function criarAplicadorDeGrade(horarios) {
  * RF05 — vagas do professor num período: horários de atendimento sem aula marcada, que ainda não passaram
  * e fora de feriados e recessos. Usada nas vagas da agenda e na escolha do horário da reposição (RF07).
  */
-export function criarConsultaDeVagas({ horarios, aulas, feriados, hoje = hojeISO, agora = horaAtual }) {
+export function criarConsultaDeVagas({
+  horarios,
+  aulas,
+  feriados,
+  ausencias = SEM_AUSENCIAS,
+  hoje = hojeISO,
+  agora = horaAtual,
+}) {
   return async function vagasLivres(professorId, periodo) {
-    const [lista, aulasDoPeriodo, feriadosDoPeriodo] = await Promise.all([
+    const [lista, aulasDoPeriodo, feriadosDoPeriodo, ausenciasDoPeriodo] = await Promise.all([
       horarios.list({ professorId }),
       aulas.list({ ...periodo, professorId }),
       feriados.list(periodo),
+      ausencias.list({ ...periodo, professorId }),
     ]);
     const quando = { hoje: hoje(), agora: agora() };
-    // Vaga que já passou (dia anterior ou hora de hoje que já foi) ou em dia sem aula não dá para agendar.
+    // Vaga que já passou (dia anterior ou hora de hoje que já foi), em dia sem aula ou com o professor ausente: não.
     return calcularHorariosLivres({ horarios: lista, aulas: aulasDoPeriodo, ...periodo }).filter(
-      (vaga) => !jaComecou(vaga, quando) && !feriadoNaData(vaga.data, feriadosDoPeriodo),
+      (vaga) =>
+        !jaComecou(vaga, quando) &&
+        !feriadoNaData(vaga.data, feriadosDoPeriodo) &&
+        !ausenciaNaData(professorId, vaga.data, ausenciasDoPeriodo),
     );
   };
 }
 
 /** Casos de uso dos horários disponíveis do professor (RF04) e das vagas livres (RF05). */
-export function createHorarioService({ horarios, aulas, usuarios, feriados, alunos, hoje = hojeISO, agora = horaAtual }) {
-  const vagasLivres = criarConsultaDeVagas({ horarios, aulas, feriados, hoje, agora });
+export function createHorarioService({
+  horarios,
+  aulas,
+  usuarios,
+  feriados,
+  alunos,
+  ausencias = SEM_AUSENCIAS,
+  hoje = hojeISO,
+  agora = horaAtual,
+}) {
+  const vagasLivres = criarConsultaDeVagas({ horarios, aulas, feriados, ausencias, hoje, agora });
   const aplicarGrade = criarAplicadorDeGrade(horarios);
 
   /** RF05 com RN03 — o responsável vê as vagas só dos professores que dão aula aos seus dependentes. */

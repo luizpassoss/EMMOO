@@ -16,6 +16,8 @@ import { createDadosEscolaController } from './modules/escolas/dadosEscola.contr
 import { dadosEscolaRoutes } from './modules/escolas/dadosEscola.routes.js';
 import { createEscolaController } from './modules/escolas/escola.controller.js';
 import { escolaRoutes } from './modules/escolas/escola.routes.js';
+import { createAusenciaController } from './modules/ausencias/ausencia.controller.js';
+import { ausenciaRoutes } from './modules/ausencias/ausencia.routes.js';
 import { createFeriadoController } from './modules/feriados/feriado.controller.js';
 import { feriadoRoutes } from './modules/feriados/feriado.routes.js';
 import { createHistoricoController } from './modules/historico/historico.controller.js';
@@ -102,6 +104,7 @@ export function createApp({
   app.use('/api/horarios', horarioRoutes({ controller: createHorarioController(daEscola('horarios')), ...protegidas }));
   app.use('/api/aulas', aulaRoutes({ controller: createAulaController(daEscola('aulas')), ...protegidas }));
   app.use('/api/feriados', feriadoRoutes({ controller: createFeriadoController(daEscola('feriados')), ...protegidas }));
+  app.use('/api/ausencias', ausenciaRoutes({ controller: createAusenciaController(daEscola('ausencias')), ...protegidas }));
   app.use('/api/reposicoes', reposicaoRoutes({ controller: createReposicaoController(daEscola('reposicoes')), ...protegidas }));
   app.use(
     '/api/mensalidades',

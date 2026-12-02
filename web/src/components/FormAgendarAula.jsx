@@ -114,11 +114,11 @@ export default function FormAgendarAula({
         professorId: Number(form.professorId),
         semanas: Number(form.semanas),
       });
-      // A série não agenda em feriados e recessos: o aviso conta as datas que ficaram de fora.
+      // A série não agenda em feriados, recessos e ausências do professor: o aviso conta as datas que ficaram de fora.
       const foraDaSerie = Number(form.semanas) - criadas.length;
       const detalhe =
         foraDaSerie > 0
-          ? ` ${plural(foraDaSerie, 'data não foi agendada', 'datas não foram agendadas')} por coincidir com feriado ou recesso.`
+          ? ` ${plural(foraDaSerie, 'data não foi agendada', 'datas não foram agendadas')} por coincidir com feriado, recesso ou ausência do professor.`
           : '';
       setAviso(`${plural(criadas.length, 'aula agendada', 'aulas agendadas')}.${detalhe}`);
       // Pronto para o próximo agendamento: o que ficou no formulário não conta como alteração pendente.

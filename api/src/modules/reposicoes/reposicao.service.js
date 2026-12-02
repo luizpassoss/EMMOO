@@ -1,4 +1,4 @@
-import { encontrarAulaEmConflito, feriadoNaData, jaComecou } from '../../domain/agenda.js';
+import { encontrarAulaEmConflito, feriadoNaData, jaComecou, SEM_AUSENCIAS } from '../../domain/agenda.js';
 import { mesDaData } from '../../domain/mensalidades.js';
 import { contaNoLimiteDeReposicao, LIMITE_REPOSICOES_POR_MES, PRAZO_REPOSICAO_DIAS } from '../../domain/regras.js';
 import { avaliarReposicao, dataNoPrazoDaReposicao, origemDaReposicao, prazoDaReposicao } from '../../domain/reposicoes.js';
@@ -31,11 +31,12 @@ export function createReposicaoService({
   feriados,
   solicitacoes,
   diarios,
+  ausencias = SEM_AUSENCIAS,
   hoje = hojeISO,
   agora = horaAtual,
 }) {
   const enriquecer = createEnriquecedorDeAulas({ alunos, usuarios, solicitacoes, diarios });
-  const vagasLivres = criarConsultaDeVagas({ horarios, aulas, feriados, hoje, agora });
+  const vagasLivres = criarConsultaDeVagas({ horarios, aulas, feriados, ausencias, hoje, agora });
 
   /** RN03 — o responsável atua só sobre os seus dependentes; a coordenação, sobre qualquer aluno. */
   async function alunosDoUsuario(usuario, alunoId) {

@@ -1,4 +1,4 @@
-import { feriadoNaData, jaComecou, separarRestauraveis } from '../../domain/agenda.js';
+import { ausenciaNaData, feriadoNaData, jaComecou, SEM_AUSENCIAS, separarRestauraveis } from '../../domain/agenda.js';
 import { feriadosNacionais } from '../../domain/feriadosNacionais.js';
 import { horaAtual, hojeISO } from '../../shared/datas.js';
 import { NotFoundError, ValidationError } from '../../shared/errors.js';
@@ -12,7 +12,7 @@ const ANOS_A_FRENTE = 2;
  * Feriados e recessos da escola (dias sem aula). Cadastrar um tira da agenda as aulas desses dias e libera os
  * horários; remover devolve as que ainda não passaram — o mesmo mecanismo da inativação do aluno.
  */
-export function createFeriadoService({ feriados, aulas, alunos, hoje = hojeISO, agora = horaAtual }) {
+export function createFeriadoService({ feriados, aulas, alunos, ausencias = SEM_AUSENCIAS, hoje = hojeISO, agora = horaAtual }) {
   const momento = () => ({ hoje: hoje(), agora: agora() });
 
   /** Aulas do período que ainda não começaram (as que já aconteceram não se mexe). */
@@ -105,10 +105,11 @@ export function createFeriadoService({ feriados, aulas, alunos, hoje = hojeISO, 
       await feriados.remove(feriado.id);
 
       const periodo = { inicio: feriado.inicio, fim: feriado.fim };
-      const [doPeriodo, outrosFeriados, todosAlunos] = await Promise.all([
+      const [doPeriodo, outrosFeriados, todosAlunos, ausenciasDoPeriodo] = await Promise.all([
         aulas.list(periodo),
         feriados.list(periodo),
         alunos.list(),
+        ausencias.list(periodo),
       ]);
       const quando = momento();
       const inativos = new Set(todosAlunos.filter((aluno) => aluno.status === 'inativo').map((aluno) => aluno.id));
@@ -120,13 +121,17 @@ export function createFeriadoService({ feriados, aulas, alunos, hoje = hojeISO, 
           !feriadoNaData(aula.data, outrosFeriados),
       );
       const deInativos = doFeriado.filter((aula) => inativos.has(aula.alunoId)).map((aula) => aula.id);
-      const candidatas = doFeriado.filter((aula) => !inativos.has(aula.alunoId));
+      // Com o professor ausente no dia, a aula não volta: fica cancelada pela escola (e pode ser reposta).
+      const comAusencia = doFeriado
+        .filter((aula) => !inativos.has(aula.alunoId) && ausenciaNaData(aula.professorId, aula.data, ausenciasDoPeriodo))
+        .map((aula) => aula.id);
+      const candidatas = doFeriado.filter((aula) => !inativos.has(aula.alunoId) && !comAusencia.includes(aula.id));
       const { livres, ocupadas } = separarRestauraveis(candidatas, doPeriodo);
 
       await aulas.updateMany(livres, { status: 'agendada', motivoCancelamento: null });
-      await aulas.updateMany(ocupadas, { motivoCancelamento: 'manual' });
+      await aulas.updateMany([...ocupadas, ...comAusencia], { motivoCancelamento: 'manual' });
       await aulas.updateMany(deInativos, { motivoCancelamento: 'inativacao' });
-      return { aulasRestauradas: livres.length, aulasNaoRestauradas: ocupadas.length };
+      return { aulasRestauradas: livres.length, aulasNaoRestauradas: ocupadas.length + comAusencia.length };
     },
   };
 }

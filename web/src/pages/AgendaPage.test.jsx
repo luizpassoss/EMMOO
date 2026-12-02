@@ -369,7 +369,7 @@ describe('AgendaPage — coordenação', () => {
       }),
     );
     // Pediu 4 semanas e vieram 1: as outras caíram em feriado ou recesso.
-    expect(await screen.findByRole('status')).toHaveTextContent('1 aula agendada. 3 datas não foram agendadas por coincidir com feriado ou recesso.');
+    expect(await screen.findByRole('status')).toHaveTextContent('1 aula agendada. 3 datas não foram agendadas por coincidir com feriado, recesso ou ausência do professor.');
     expect(await screen.findByText('12 – 18 out 2026')).toBeInTheDocument(); // vai para a semana da aula
   });
 
@@ -488,6 +488,23 @@ describe('AgendaPage — coordenação', () => {
     fireEvent.change(screen.getByLabelText('Aluno'), { target: { value: '3' } });
     expect(professor).toHaveValue('2');
     expect(within(professor).queryAllByRole('group')).toHaveLength(0);
+  });
+
+  it('ausência de professor aparece no dia, com o motivo; a coordenação tem a seção para registrar', async () => {
+    simularRotas({
+      '/aulas': [],
+      '/feriados': [],
+      '/alunos': [],
+      '/usuarios': [{ id: 2, nome: 'Luiz' }],
+      '/planos': [],
+      '/ausencias': [
+        { id: 1, professorId: 2, inicio: '2026-10-05', fim: '2026-10-06', motivo: 'Férias', professor: { id: 2, nome: 'Luiz' } },
+      ],
+    });
+    renderizar('coordenacao');
+    const avisos = await screen.findAllByText('Luiz · ausente (Férias)');
+    expect(avisos).toHaveLength(2); // segunda e terça
+    expect(screen.getByRole('button', { name: /Ausências de professores/ })).toBeInTheDocument();
   });
 
   it('mostra o conflito de agenda junto ao campo hora', async () => {

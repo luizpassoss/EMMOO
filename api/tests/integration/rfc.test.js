@@ -360,3 +360,37 @@ describe('API EMMOO — troca de professor e "Minha conta"', () => {
     assert.equal((await chamar('PUT', '/auth/perfil', { corpo: { nome: 'X' } })).status, 401);
   });
 });
+
+describe('API EMMOO — ausência do professor', () => {
+  let coordenacao;
+  let professor;
+  before(async () => {
+    coordenacao = await logar('admin', 'admin');
+    professor = await logar('luiz', 'Luiz123');
+  });
+
+  it('a coordenação registra e remove; o professor só consulta as dele; o período fica sem vagas', async () => {
+    const inicio = dia(40);
+    const fim = dia(44);
+    const proibido = await chamar('POST', '/ausencias', { token: professor, corpo: { professorId: 2, inicio, fim } });
+    assert.equal(proibido.status, 403);
+    const criada = await chamar('POST', '/ausencias', {
+      token: coordenacao,
+      corpo: { professorId: 2, inicio, fim, motivo: 'Curso' },
+    });
+    assert.equal(criada.status, 201);
+    assert.deepEqual([criada.body.professor.nome, criada.body.motivo], ['Luiz', 'Curso']);
+    assert.equal(typeof criada.body.aulasCanceladas, 'number');
+
+    const doLuiz = await chamar('GET', `/ausencias?inicio=${inicio}&fim=${fim}`, { token: professor });
+    assert.deepEqual([doLuiz.status, doLuiz.body.map((a) => a.id)], [200, [criada.body.id]]);
+    const vagas = await chamar('GET', `/horarios/livres?professorId=2&inicio=${inicio}&fim=${fim}`, { token: coordenacao });
+    assert.deepEqual(vagas.body, []);
+    const repetida = await chamar('POST', '/ausencias', { token: coordenacao, corpo: { professorId: 2, inicio: fim } });
+    assert.equal(repetida.status, 409);
+
+    assert.equal((await chamar('DELETE', `/ausencias/${criada.body.id}`, { token: professor })).status, 403);
+    const removida = await chamar('DELETE', `/ausencias/${criada.body.id}`, { token: coordenacao });
+    assert.deepEqual([removida.status, removida.body], [200, { removida: true }]);
+  });
+});

@@ -63,7 +63,8 @@ export function createHistoricoService({
           aula: resumoDaAula(aula),
           de: porId.has(aula.reposicaoDeId) ? resumoDaAula(porId.get(aula.reposicaoDeId)) : null,
         }));
-      const daEscola = usuario.papel !== 'professor';
+      const daEscola = usuario.papel !== 'professor'; // contato e financeiro: coordenação e a própria família
+      const daEquipe = usuario.papel !== 'responsavel'; // observações sobre o aluno: coordenação e professores
       const financeiro = daEscola ? await mensalidades.list({ alunoId: aluno.id }) : [];
       const emAberto = financeiro.filter((mensalidade) => EM_ABERTO.includes(mensalidade.status));
 
@@ -73,7 +74,9 @@ export function createHistoricoService({
           nome: aluno.nome,
           instrumento: aluno.instrumento,
           status: aluno.status,
+          dataNascimento: aluno.dataNascimento ?? null,
           ...(daEscola && { contato: aluno.contato }),
+          ...(daEquipe && { observacoes: aluno.observacoes ?? null }),
           plano: plano ? { id: plano.id, nome: plano.nome } : null,
           responsavel: responsavel ? { id: responsavel.id, nome: responsavel.nome } : null,
         },

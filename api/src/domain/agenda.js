@@ -30,6 +30,14 @@ export function jaComecou({ data, hora }, { hoje, agora }) {
   return data < hoje || (data === hoje && hora <= agora);
 }
 
+/** Ausência do professor que cobre a data ("AAAA-MM-DD"), ou null. */
+export function ausenciaNaData(professorId, data, ausencias = []) {
+  return ausencias.find((ausencia) => ausencia.professorId === professorId && ausencia.inicio <= data && data <= ausencia.fim) ?? null;
+}
+
+/** Repositório de ausências vazio: para serviços montados sem ele (nenhum professor ausente). */
+export const SEM_AUSENCIAS = Object.freeze({ list: async () => [] });
+
 /** Feriado ou recesso da escola que cobre a data ("AAAA-MM-DD"), ou null. */
 export function feriadoNaData(data, feriados = []) {
   return feriados.find((feriado) => feriado.inicio <= data && data <= feriado.fim) ?? null;

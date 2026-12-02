@@ -18,7 +18,7 @@ CREATE DATABASE IF NOT EXISTS `emmoo` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8
 USE `emmoo`;
 
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS `redefinicao_senha`, `alerta`, `feriado`, `mensalidade`, `solicitacao`, `diario_aula`, `aula`, `horario_disponivel`, `aluno`, `plano`, `usuario`, `escola`;
+DROP TABLE IF EXISTS `redefinicao_senha`, `alerta`, `ausencia`, `feriado`, `mensalidade`, `solicitacao`, `diario_aula`, `aula`, `horario_disponivel`, `aluno`, `plano`, `usuario`, `escola`;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- CreateTable
@@ -34,6 +34,21 @@ CREATE TABLE `escola` (
     `atualizado_em` DATETIME(3) NOT NULL,
 
     UNIQUE INDEX `escola_codigo_key`(`codigo`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `ausencia` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `escola_id` INTEGER NOT NULL,
+    `professor_id` INTEGER NOT NULL,
+    `inicio` DATE NOT NULL,
+    `fim` DATE NOT NULL,
+    `motivo` VARCHAR(80) NULL,
+    `criado_em` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    INDEX `ausencia_escola_id_inicio_idx`(`escola_id`, `inicio`),
+    INDEX `ausencia_professor_id_inicio_idx`(`professor_id`, `inicio`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -97,6 +112,8 @@ CREATE TABLE `aluno` (
     `status` ENUM('ativo', 'inativo') NOT NULL DEFAULT 'ativo',
     `plano_id` INTEGER NOT NULL,
     `usuario_resp_id` INTEGER NULL,
+    `data_nascimento` DATE NULL,
+    `observacoes` VARCHAR(500) NULL,
     `criado_em` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `atualizado_em` DATETIME(3) NOT NULL,
 
@@ -228,6 +245,10 @@ CREATE TABLE `alerta` (
 
 -- AddForeignKey
 ALTER TABLE `feriado` ADD CONSTRAINT `feriado_escola_id_fkey` FOREIGN KEY (`escola_id`) REFERENCES `escola`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `ausencia` ADD CONSTRAINT `ausencia_escola_id_fkey` FOREIGN KEY (`escola_id`) REFERENCES `escola`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `ausencia` ADD CONSTRAINT `ausencia_professor_id_fkey` FOREIGN KEY (`professor_id`) REFERENCES `usuario`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `usuario` ADD CONSTRAINT `usuario_escola_id_fkey` FOREIGN KEY (`escola_id`) REFERENCES `escola`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;

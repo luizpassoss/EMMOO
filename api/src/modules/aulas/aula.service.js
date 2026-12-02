@@ -1,10 +1,12 @@
 import {
+  ausenciaNaData,
   encontrarAulaEmConflito,
   feriadoNaData,
   gerarDatasSemanais,
   jaComecou,
   PERIODO_MAXIMO_DIAS,
   porDataEHora,
+  SEM_AUSENCIAS,
 } from '../../domain/agenda.js';
 import { avisoNoPrazo, dataNoPrazoDaReposicao, horasAteAAula, prazoDaReposicao } from '../../domain/reposicoes.js';
 import { diaDaSemana, formatarDataBR, horaAtual, hojeISO } from '../../shared/datas.js';
@@ -19,6 +21,23 @@ const dataHoraBR = (texto) => `${formatarDataBR(texto.slice(0, 10))} às ${texto
 
 function descreverConflito(nova, existente, quem) {
   return `${formatarDataBR(nova.data)} às ${nova.hora}: ${quem} já tem aula das ${existente.hora} (${existente.duracaoMin} min).`;
+}
+
+/** "O(a) professor(a) estará ausente em 12/10/2026 (Férias)." */
+const professorAusente = (data, ausencia) =>
+  `O(a) professor(a) estará ausente em ${formatarDataBR(data)}${ausencia.motivo ? ` (${ausencia.motivo})` : ''}.`;
+
+/** Por que nenhuma data da série serve: o feriado ou a ausência (uma data) ou o que cobre todas (várias). */
+function semDatas(todasAsDatas, feriados, ausente) {
+  const [primeira] = todasAsDatas;
+  if (todasAsDatas.length === 1) {
+    const feriado = feriadoNaData(primeira, feriados);
+    if (feriado) return `${formatarDataBR(primeira)} é "${feriado.descricao}": não há aula nesse dia.`;
+    return professorAusente(primeira, ausente(primeira));
+  }
+  return todasAsDatas.some(ausente)
+    ? 'Todas as datas caem em feriados, recessos ou ausências do professor.'
+    : 'Todas as datas caem em feriados ou recessos da escola.';
 }
 
 /** O primeiro conflito descrito e, se houver, quantas outras datas também conflitam. */
@@ -58,6 +77,7 @@ export function createAulaService({
   solicitacoes,
   diarios,
   reposicoes,
+  ausencias = SEM_AUSENCIAS,
   hoje = hojeISO,
   agora = horaAtual,
 }) {
@@ -209,20 +229,17 @@ export function createAulaService({
 
       const todasAsDatas = gerarDatasSemanais(dados.data, dados.semanas);
       const periodo = { inicio: todasAsDatas[0], fim: todasAsDatas.at(-1) };
-      const [doProfessor, doAluno, feriadosDoPeriodo] = await Promise.all([
+      const [doProfessor, doAluno, feriadosDoPeriodo, ausenciasDoPeriodo] = await Promise.all([
         aulas.list({ ...periodo, professorId: dados.professorId }),
         aulas.list({ ...periodo, alunoId: dados.alunoId }),
         feriados.list(periodo),
+        ausencias.list({ ...periodo, professorId: dados.professorId }),
       ]);
-      // A série pula os feriados e recessos da escola; se não sobrar nenhuma data, explica por quê.
-      const datas = todasAsDatas.filter((data) => !feriadoNaData(data, feriadosDoPeriodo));
+      // A série pula os feriados e recessos da escola e as ausências do professor; sem data nenhuma, explica por quê.
+      const ausente = (data) => ausenciaNaData(dados.professorId, data, ausenciasDoPeriodo);
+      const datas = todasAsDatas.filter((data) => !feriadoNaData(data, feriadosDoPeriodo) && !ausente(data));
       if (datas.length === 0) {
-        const feriado = feriadoNaData(todasAsDatas[0], feriadosDoPeriodo);
-        const mensagem =
-          todasAsDatas.length === 1
-            ? `${formatarDataBR(todasAsDatas[0])} é "${feriado.descricao}": não há aula nesse dia.`
-            : 'Todas as datas caem em feriados ou recessos da escola.';
-        throw new ValidationError([{ campo: 'data', mensagem }]);
+        throw new ValidationError([{ campo: 'data', mensagem: semDatas(todasAsDatas, feriadosDoPeriodo, ausente) }]);
       }
 
       const novas = datas.map((data) => ({
@@ -268,8 +285,12 @@ export function createAulaService({
 
       const alvo = dados.serie ? serieDaAula(aula, await aulas.list({ alunoId: aula.alunoId, inicio: aula.data }), quando) : [aula];
       const datas = alvo.map((outra) => outra.data).sort((a, b) => a.localeCompare(b));
-      const doNovo = await aulas.list({ inicio: datas[0], fim: datas.at(-1), professorId: novo.id });
+      const periodo = { inicio: datas[0], fim: datas.at(-1), professorId: novo.id };
+      const [doNovo, ausenciasDoNovo] = await Promise.all([aulas.list(periodo), ausencias.list(periodo)]);
       const conflitos = alvo.flatMap((outra) => {
+        if (ausenciaNaData(novo.id, outra.data, ausenciasDoNovo)) {
+          return [`${formatarDataBR(outra.data)} às ${outra.hora}: ${novo.nome} estará ausente.`];
+        }
         const conflito = encontrarAulaEmConflito(outra, doNovo);
         return conflito ? [descreverConflito(outra, conflito, novo.nome)] : [];
       });
@@ -347,16 +368,21 @@ export function createAulaService({
       }
 
       const dia = { inicio: dados.data, fim: dados.data };
-      const [doProfessor, doAluno, feriadosDoDia] = await Promise.all([
+      const [doProfessor, doAluno, feriadosDoDia, ausenciasDoDia] = await Promise.all([
         aulas.list({ ...dia, professorId: aula.professorId }),
         aulas.list({ ...dia, alunoId: aula.alunoId }),
         feriados.list(dia),
+        ausencias.list({ ...dia, professorId: aula.professorId }),
       ]);
       const feriado = feriadoNaData(dados.data, feriadosDoDia);
       if (feriado) {
         throw new ValidationError([
           { campo: 'data', mensagem: `${formatarDataBR(dados.data)} é "${feriado.descricao}": não há aula nesse dia.` },
         ]);
+      }
+      const ausencia = ausenciaNaData(aula.professorId, dados.data, ausenciasDoDia);
+      if (ausencia) {
+        throw new ValidationError([{ campo: 'data', mensagem: professorAusente(dados.data, ausencia) }]);
       }
       const nova = { ...aula, data: dados.data, hora: dados.hora };
       const outras = (lista) => lista.filter((outra) => outra.id !== aula.id); // a própria aula não conflita consigo

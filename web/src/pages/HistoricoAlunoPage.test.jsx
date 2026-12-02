@@ -104,6 +104,17 @@ describe('HistoricoAlunoPage (RF14)', () => {
     expect(screen.getByText('Paga em 08/09/2026 · Pix')).toBeInTheDocument();
   });
 
+  it('idade no cabeçalho e as observações da equipe (quando há)', async () => {
+    api.get.mockResolvedValue({
+      ...HISTORICO,
+      aluno: { ...HISTORICO.aluno, dataNascimento: '2016-03-09', observacoes: 'Canhota; prefere repertório popular.' },
+    });
+    renderizar();
+    expect(await screen.findByText('Violino · 10 anos · Particular · 1 aula por semana · Responsável: Mary')).toBeInTheDocument();
+    const notas = screen.getByRole('heading', { name: 'Observações da equipe' }).closest('article');
+    expect(notas).toHaveTextContent('Canhota; prefere repertório popular.');
+  });
+
   it('baixa o recibo de uma mensalidade paga', async () => {
     api.baixar.mockResolvedValue({ conteudo: new Blob(['%PDF']), arquivo: 'recibo-2026-09-ana-beatriz.pdf' });
     renderizar('responsavel');

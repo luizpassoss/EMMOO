@@ -7,7 +7,14 @@ const paraPlano = (plano) => (plano ? { ...plano, valor: Number(plano.valor) } :
 
 /** A coluna DATE chega como Date; a interface dos repositórios usa "AAAA-MM-DD". */
 const paraAula = (aula) => (aula ? { ...aula, data: paraDataISO(aula.data) } : null);
+const paraAluno = (aluno) =>
+  aluno ? { ...aluno, dataNascimento: aluno.dataNascimento ? paraDataISO(aluno.dataNascimento) : null } : null;
+const dadosDeAluno = (dados) => ({
+  ...dados,
+  ...(dados.dataNascimento !== undefined && { dataNascimento: dados.dataNascimento ? paraDate(dados.dataNascimento) : null }),
+});
 const dadosDeAula = (dados) => ({ ...dados, ...(dados.data !== undefined && { data: paraDate(dados.data) }) });
+/** Feriado ou ausência: um período de datas (início e fim) que vai e volta como "AAAA-MM-DD". */
 const paraFeriado = (feriado) =>
   feriado ? { ...feriado, inicio: paraDataISO(feriado.inicio), fim: paraDataISO(feriado.fim) } : null;
 /** Data e hora de calendário ("AAAA-MM-DDTHH:MM"), guardada sem fuso: ida e volta. */
@@ -211,14 +218,16 @@ export function createPrismaRepositories(prisma = new PrismaClient()) {
         remove: (id) => remover('plano', id),
       },
       alunos: {
-        list: ({ status, usuarioRespId } = {}) =>
-          prisma.aluno.findMany({
-            where: daEscola({ ...(status && { status }), ...(usuarioRespId !== undefined && { usuarioRespId }) }),
-            orderBy: { nome: 'asc' },
-          }),
-        findById: (id) => prisma.aluno.findFirst({ where: daEscola({ id }) }),
-        create: (dados) => prisma.aluno.create({ data: { ...dados, escolaId } }),
-        update: (id, dados) => atualizar('aluno', id, dados),
+        list: async ({ status, usuarioRespId } = {}) =>
+          (
+            await prisma.aluno.findMany({
+              where: daEscola({ ...(status && { status }), ...(usuarioRespId !== undefined && { usuarioRespId }) }),
+              orderBy: { nome: 'asc' },
+            })
+          ).map(paraAluno),
+        findById: async (id) => paraAluno(await prisma.aluno.findFirst({ where: daEscola({ id }) })),
+        create: async (dados) => paraAluno(await prisma.aluno.create({ data: { ...dadosDeAluno(dados), escolaId } })),
+        update: async (id, dados) => paraAluno(await atualizar('aluno', id, dadosDeAluno(dados))),
         // Exclusão permanente: as chaves estrangeiras exigem apagar antes tudo o que aponta para o aluno.
         // Numa transação — ou some tudo, ou nada — e sempre filtrando pela escola.
         remove: async (id) => {
@@ -413,6 +422,28 @@ export function createPrismaRepositories(prisma = new PrismaClient()) {
             }),
           ),
         remove: (id) => remover('feriado', id),
+      },
+      ausencias: {
+        // As que tocam o período: começam até o fim dele e terminam a partir do início.
+        list: async ({ professorId, inicio, fim } = {}) => {
+          const ausencias = await prisma.ausencia.findMany({
+            where: daEscola({
+              ...(professorId !== undefined && { professorId }),
+              ...(fim && { inicio: { lte: paraDate(fim) } }),
+              ...(inicio && { fim: { gte: paraDate(inicio) } }),
+            }),
+            orderBy: [{ inicio: 'asc' }, { fim: 'asc' }],
+          });
+          return ausencias.map(paraFeriado);
+        },
+        findById: async (id) => paraFeriado(await prisma.ausencia.findFirst({ where: daEscola({ id }) })),
+        create: async (dados) =>
+          paraFeriado(
+            await prisma.ausencia.create({
+              data: { ...dados, inicio: paraDate(dados.inicio), fim: paraDate(dados.fim), escolaId },
+            }),
+          ),
+        remove: (id) => remover('ausencia', id),
       },
     };
   }

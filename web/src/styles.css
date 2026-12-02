@@ -696,6 +696,7 @@ a.botao { text-decoration: none; } /* link com cara de botão (ex.: "Editar cada
 .tabela tbody th { color: var(--tinta); font-weight: 600; }
 .tabela tbody tr:last-child > * { border-bottom: 0; }
 .tabela .numero { text-align: right; }
+.tabela .numero-atencao { color: var(--erro); font-weight: 650; } /* aulas passadas sem registro */
 .tabela th:first-child, .tabela td:first-child { padding-left: 0; }
 .tabela th:last-child, .tabela td:last-child { padding-right: 0; }
 .nota-rodape { margin-top: 14px; color: var(--apagado); font-size: 0.82rem; }
@@ -707,6 +708,7 @@ a.botao { text-decoration: none; } /* link com cara de botão (ex.: "Editar cada
   .tabela, .tabela tbody { display: block; width: 100%; }
   .tabela tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 14px 0; border-bottom: 1px solid var(--borda); }
   .tabela-presenca tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tabela-professores tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tabela tbody tr:last-child { border-bottom: 0; padding-bottom: 0; }
   .tabela tbody tr:first-child { padding-top: 4px; }
   .tabela th, .tabela td, .tabela th:first-child, .tabela td:first-child, .tabela th:last-child, .tabela td:last-child {

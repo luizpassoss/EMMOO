@@ -247,5 +247,30 @@ export function gerarRelatorioMensal(dados) {
         linha.percentual === null ? '—' : `${linha.percentual}%`,
       ]),
     );
+
+    if (dados.porProfessor?.length) {
+      tituloDeSecao(doc, 'Por professor');
+      tabela(
+        doc,
+        [
+          { titulo: 'Professor(a)', largura: 0.28 },
+          { titulo: 'Aulas', largura: 0.1, alinhar: 'right' },
+          { titulo: 'Realizadas', largura: 0.14, alinhar: 'right' },
+          { titulo: 'Faltas', largura: 0.11, alinhar: 'right' },
+          { titulo: 'Reposições', largura: 0.14, alinhar: 'right' },
+          { titulo: 'Sem registro', largura: 0.12, alinhar: 'right' },
+          { titulo: 'Horas', largura: 0.11, alinhar: 'right' },
+        ],
+        dados.porProfessor.map((linha) => [
+          linha.professor,
+          linha.aulas,
+          linha.realizadas,
+          linha.faltas,
+          linha.reposicoes,
+          linha.aRegistrar,
+          String(linha.horas).replace('.', ','),
+        ]),
+      );
+    }
   });
 }

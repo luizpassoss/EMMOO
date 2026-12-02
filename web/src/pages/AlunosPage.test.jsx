@@ -11,7 +11,17 @@ vi.mock('../api/index.js', () => ({
 }));
 
 const ALUNOS = [
-  { id: 1, nome: 'Ana Beatriz', contato: '(47) 99999-0001', instrumento: 'Violino', planoId: 1, usuarioRespId: 3, status: 'ativo' },
+  {
+    id: 1,
+    nome: 'Ana Beatriz',
+    contato: '(47) 99999-0001',
+    instrumento: 'Violino',
+    planoId: 1,
+    usuarioRespId: 3,
+    status: 'ativo',
+    dataNascimento: '2016-03-09',
+    observacoes: null,
+  },
   { id: 2, nome: 'Pedro Henrique', contato: '(47) 99999-0002', instrumento: 'Violão', planoId: 1, usuarioRespId: null, status: 'ativo' },
   { id: 3, nome: 'Lia', contato: 'lia@email.com', instrumento: 'Canto', planoId: 1, usuarioRespId: null, status: 'inativo' },
 ];
@@ -104,8 +114,11 @@ describe('AlunosPage — painel do aluno', () => {
     expect(screen.getByRole('heading', { name: 'Editar aluno' })).toBeInTheDocument();
     expect(screen.getByLabelText('Nome')).toHaveValue('Ana Beatriz');
     expect(screen.getByLabelText('Responsável (opcional)')).toHaveValue('3');
+    expect(screen.getByLabelText('Data de nascimento (opcional)')).toHaveValue('2016-03-09');
+    expect(screen.getByLabelText('Observações (opcional)')).toHaveAccessibleDescription(/Só a coordenação e os professores veem/);
 
     fireEvent.change(screen.getByLabelText('Instrumento'), { target: { value: 'Viola' } });
+    fireEvent.change(screen.getByLabelText('Observações (opcional)'), { target: { value: 'Canhota.' } });
     fireEvent.change(screen.getByLabelText('Responsável (opcional)'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
 
@@ -116,6 +129,8 @@ describe('AlunosPage — painel do aluno', () => {
         instrumento: 'Viola',
         planoId: 1,
         usuarioRespId: null,
+        dataNascimento: '2016-03-09',
+        observacoes: 'Canhota.',
       }),
     );
     expect(await screen.findByRole('status')).toHaveTextContent('Dados de Ana Beatriz atualizados.');
@@ -306,6 +321,8 @@ describe('AlunosPage — painel do aluno', () => {
         instrumento: '',
         planoId: 1,
         usuarioRespId: null,
+        dataNascimento: '',
+        observacoes: '',
       }),
     );
     expect(await screen.findByRole('status')).toHaveTextContent('Cadastro de Teo concluído.');

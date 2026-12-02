@@ -57,6 +57,23 @@ export function percentualDePresenca(aulas) {
 }
 
 /**
+ * Alunos que fazem aniversário no mês de `hoje`, por dia: o dia deste ano ("AAAA-MM-DD") e a idade que completam.
+ * Quem nasceu em 29/02 aparece no dia 29 (o painel mostra só dia e mês).
+ */
+export function aniversariantesDoMes(alunos, hoje) {
+  const [ano, mes] = hoje.split('-');
+  return alunos
+    .filter((aluno) => aluno.dataNascimento?.slice(5, 7) === mes)
+    .map((aluno) => ({
+      id: aluno.id,
+      nome: aluno.nome,
+      data: `${ano}-${aluno.dataNascimento.slice(5)}`,
+      idade: Number(ano) - Number(aluno.dataNascimento.slice(0, 4)),
+    }))
+    .sort((a, b) => a.data.localeCompare(b.data) || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+/**
  * RF13 — indicadores do painel, por papel: a coordenação vê a escola (alunos ativos, % de presença,
  * inadimplência e o mês financeiro); o professor, a própria agenda; o responsável, cada dependente (RN03).
  */
@@ -95,6 +112,7 @@ export function createIndicadorService({ alunos, aulas, mensalidades, reposicoes
         geradas: doMes.length,
       },
       alunosParaAgendar: alunosParaAgendar(ativos, recentesEFuturas, momento),
+      aniversariantes: aniversariantesDoMes(ativos, momento.hoje),
     };
   }
 

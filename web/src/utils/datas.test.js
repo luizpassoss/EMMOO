@@ -11,6 +11,7 @@ import {
   horaAtual,
   hojeISO,
   horaFim,
+  idade,
   inicioDaJanela,
   mesDaData,
   nomeDoMes,
@@ -33,6 +34,15 @@ describe('meses de referência e datas completas', () => {
     expect(formatarDataCompleta('2026-10-05')).toBe('05/10/2026');
     const instante = new Date(2026, 9, 7, 8, 5).toISOString(); // 07/10, 08:05 no fuso local
     expect(formatarMomento(instante)).toBe('07/10 às 08:05');
+  });
+});
+
+describe('idade', () => {
+  it('anos completos: só conta o ano depois do aniversário', () => {
+    expect(idade('2016-03-09', '2026-10-07')).toBe(10);
+    expect(idade('2016-10-07', '2026-10-07')).toBe(10); // hoje é o aniversário
+    expect(idade('2016-10-08', '2026-10-07')).toBe(9); // amanhã
+    expect(idade('2016-12-31', '2026-01-01')).toBe(9);
   });
 });
 

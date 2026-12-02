@@ -23,6 +23,7 @@ export function createMemoryRepositories() {
   const horariosStore = createMemoryStore();
   const aulasStore = createMemoryStore();
   const feriadosStore = createMemoryStore();
+  const ausenciasStore = createMemoryStore();
   const solicitacoesStore = createMemoryStore();
   const diariosStore = createMemoryStore();
   const mensalidadesStore = createMemoryStore();
@@ -115,6 +116,7 @@ export function createMemoryRepositories() {
     const horariosDaEscola = recorte(horariosStore, escolaId);
     const aulasDaEscola = recorte(aulasStore, escolaId);
     const feriadosDaEscola = recorte(feriadosStore, escolaId);
+    const ausenciasDaEscola = recorte(ausenciasStore, escolaId);
     const solicitacoesDaEscola = recorte(solicitacoesStore, escolaId);
     const diariosDaEscola = recorte(diariosStore, escolaId);
     const mensalidadesDaEscola = recorte(mensalidadesStore, escolaId);
@@ -204,7 +206,7 @@ export function createMemoryRepositories() {
           return alunosDaEscola.buscar(id);
         },
         async create(dados) {
-          return alunosDaEscola.inserir(dados);
+          return alunosDaEscola.inserir({ dataNascimento: null, observacoes: null, ...dados });
         },
         async update(id, dados) {
           return alunosDaEscola.atualizar(id, dados);
@@ -414,6 +416,27 @@ export function createMemoryRepositories() {
         },
         async remove(id) {
           return feriadosDaEscola.remover(id);
+        },
+      },
+
+      /** Ausências dos professores que tocam o período (inicio, fim e professor opcionais), em ordem de data. */
+      ausencias: {
+        async list({ professorId, inicio, fim } = {}) {
+          return ausenciasDaEscola
+            .todos()
+            .filter((ausencia) => professorId === undefined || ausencia.professorId === professorId)
+            .filter((ausencia) => !fim || ausencia.inicio <= fim)
+            .filter((ausencia) => !inicio || ausencia.fim >= inicio)
+            .sort((a, b) => a.inicio.localeCompare(b.inicio) || a.fim.localeCompare(b.fim));
+        },
+        async findById(id) {
+          return ausenciasDaEscola.buscar(id);
+        },
+        async create(dados) {
+          return ausenciasDaEscola.inserir({ motivo: null, ...dados, criadoEm: new Date().toISOString() });
+        },
+        async remove(id) {
+          return ausenciasDaEscola.remover(id);
         },
       },
     };

@@ -100,6 +100,10 @@ faça um backup (phpMyAdmin → banco `emmoo` → **Exportar**) e importe no ban
   a tabela dos links de "esqueci minha senha". Só acrescenta: nenhum dado existente muda.
 - `07-professores-telefone-e-instrumentos.sql` — telefone dos usuários e instrumentos que cada professor ensina (o
   agendamento sugere primeiro quem ensina o instrumento do aluno). Só acrescenta: nenhum dado existente muda.
+- `08-ficha-do-aluno.sql` — data de nascimento (idade e aniversariantes do mês) e observações da equipe na ficha do
+  aluno. Só acrescenta: nenhum dado existente muda.
+- `09-ausencias-dos-professores.sql` — a tabela das ausências dos professores (férias, atestado, curso…). Só cria
+  uma tabela: nenhum dado existente muda.
 
 Depois de mudar o banco, reinicie a API (`Ctrl+C` e `npm run dev`).
 
@@ -369,8 +373,8 @@ teste. No CI, eles rodam depois dos testes da API e do front, e o deploy só aco
 | DELETE | `/api/planos/:id` | coordenação | Exclui plano sem alunos — recusa (409) se algum aluno, mesmo inativo, usa o plano |
 | GET | `/api/alunos?status=ativo` | coordenação, professor | Lista alunos, com filtro opcional |
 | GET | `/api/alunos/:id` | coordenação, professor | Detalha um aluno |
-| POST | `/api/alunos` | coordenação | Cadastra aluno (RF02) |
-| PUT | `/api/alunos/:id` | coordenação | Atualiza aluno (RF02) |
+| POST | `/api/alunos` | coordenação | Cadastra aluno (RF02); `dataNascimento` ("AAAA-MM-DD", até hoje) e `observacoes` (até 500 caracteres; a família não vê) opcionais |
+| PUT | `/api/alunos/:id` | coordenação | Atualiza aluno (RF02); `dataNascimento` e `observacoes` ausentes ficam como estão |
 | PATCH | `/api/alunos/:id/inativar` | coordenação | Inativa aluno: as aulas que ainda não começaram saem da agenda e os horários ficam livres (RN08) — `aulasCanceladas`; com `cancelarMensalidades: true`, cancela também as mensalidades em aberto — `mensalidadesCanceladas` |
 | PATCH | `/api/alunos/:id/reativar` | coordenação | Reativa aluno inativo e devolve à agenda as aulas que a inativação cancelou e ainda não passaram; as de horário ocupado nesse meio-tempo ficam canceladas — `aulasRestauradas`, `aulasNaoRestauradas` |
 | DELETE | `/api/alunos/:id` | coordenação | Exclui **permanentemente** aluno inativo, com todo o histórico (aulas, diários, solicitações, mensalidades); ativo → 409 |
@@ -404,10 +408,13 @@ teste. No CI, eles rodam depois dos testes da API e do front, e o deploy só aco
 | GET | `/api/mensalidades/:id/recibo` | coordenação, responsável | Recibo em PDF da mensalidade paga, com o valor por extenso (RF15) |
 | GET | `/api/mensalidades/alertas` | coordenação | Atrasadas, vencendo nos próximos 3 dias e situação do envio por e-mail (RF12) |
 | POST | `/api/mensalidades/alertas/enviar` | coordenação | Processa e envia os alertas agora, sem o limite de tentativas automáticas |
-| GET | `/api/indicadores` | autenticado | Painel por perfil (RF13): agenda, aulas a registrar, presença, inadimplência, mês financeiro e alunos para agendar (`alunosParaAgendar`, com a sugestão de professor, data e horário — coordenação); cada dependente (responsável) |
-| GET | `/api/relatorios/mensal?mes=` | coordenação | Relatório do mês: financeiro e presença por aluno (RF15) |
+| GET | `/api/indicadores` | autenticado | Painel por perfil (RF13): agenda, aulas a registrar, presença, inadimplência, mês financeiro, alunos para agendar (`alunosParaAgendar`, com a sugestão de professor, data e horário) e aniversariantes do mês (`aniversariantes`) — coordenação; cada dependente (responsável) |
+| GET | `/api/relatorios/mensal?mes=` | coordenação | Relatório do mês: financeiro, presença por aluno e o mês de cada professor (`porProfessor`: aulas, realizadas, faltas dos alunos, reposições, aulas que passaram sem registro e horas dadas) (RF15) |
 | GET | `/api/relatorios/mensal/pdf?mes=` | coordenação | O mesmo relatório em PDF |
-| GET | `/api/relatorios/mensal/csv?mes=&tipo=` | coordenação | Planilha do mês para a contabilidade: `tipo=mensalidades` (padrão) ou `presenca`, em CSV para o Excel (UTF-8 com BOM, `;`, vírgula decimal) |
+| GET | `/api/relatorios/mensal/csv?mes=&tipo=` | coordenação | Planilha do mês para a contabilidade: `tipo=mensalidades` (padrão), `presenca` ou `professores`, em CSV para o Excel (UTF-8 com BOM, `;`, vírgula decimal) |
+| GET | `/api/ausencias?inicio=&fim=&professorId=` | coordenação, professor | Ausências dos professores que tocam o período (sem período: de hoje em diante), com o nome do professor; o professor vê só as dele |
+| POST | `/api/ausencias` | coordenação | Registra a ausência (`professorId`, `inicio`, `fim` opcional, `motivo` opcional): as aulas do professor no período são canceladas pela escola (com direito a reposição) e as famílias avisadas por e-mail — `aulasCanceladas`, `alunosAfetados`, `familiasAvisadas`, `alunosSemAviso`; ausência que cruza outra do mesmo professor → 409. Enquanto existir, o professor fica sem vagas, agendamentos, remarcações e trocas para esses dias |
+| DELETE | `/api/ausencias/:id` | coordenação | Remove a ausência (só o bloqueio: as aulas canceladas não voltam sozinhas) |
 | GET | `/api/feriados?inicio=&fim=` | autenticado | Feriados e recessos que tocam o período (sem período: de hoje em diante) |
 | POST | `/api/feriados` | coordenação | Cadastra feriado (`descricao`, `inicio`, `fim` opcional): as aulas desses dias saem da agenda — `aulasCanceladas` |
 | DELETE | `/api/feriados/:id` | coordenação | Remove o feriado e devolve as aulas que ainda não passaram, se o horário seguir livre — `aulasRestauradas` |
@@ -466,6 +473,9 @@ Navegador ──HTTPS──► CloudFront ──► EC2 em São Paulo: Nginx (pr
 - [x] Autenticação JWT com perfis (RF01) e autorização por papel (RN01–RN03)
 - [x] Cadastro de planos (RF03) e de alunos com inativação (RF02, RN08)
 - [x] Regras de negócio com testes: antecedência de falta, limite e prazo de reposição, conflitos de agenda, pro rata e status de mensalidade (RN05, RN07, RN09–RN13)
+- [x] Ausência de professor (cancela as aulas do período com direito a reposição, avisa as famílias por e-mail e
+  bloqueia o período), relatório do mês por professor (base para o pagamento da equipe) e ficha do aluno com data de
+  nascimento, idade, observações da equipe e aniversariantes do mês no Início
 - [x] Troca de professor de uma aula ou da aula semanal inteira (também depois de desativar um professor), "Minha
   conta" com nome, e-mail e telefone, a grade em períodos também para o próprio professor (na Agenda) e atalhos para o
   WhatsApp com a mensagem pronta (lembrete de mensalidade, aviso sobre a aula, contato do aluno e da equipe)

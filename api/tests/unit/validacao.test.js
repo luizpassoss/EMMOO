@@ -117,6 +117,22 @@ describe('validarAluno (RF02)', () => {
   it('trata entrada ausente', () => {
     assert.equal(validarAluno().erros.length, 4);
   });
+  it('data de nascimento e observações: opcionais; ausentes ficam fora dos dados (a edição não as apaga)', () => {
+    const hoje = { hoje: '2026-10-07' };
+    const dados = validarAluno({ ...valido, dataNascimento: '2016-03-09', observacoes: '  Canhota; prefere repertório pop.  ' }, hoje).dados;
+    assert.deepEqual([dados.dataNascimento, dados.observacoes], ['2016-03-09', 'Canhota; prefere repertório pop.']);
+    const vazios = validarAluno({ ...valido, dataNascimento: '', observacoes: '   ' }, hoje).dados;
+    assert.deepEqual([vazios.dataNascimento, vazios.observacoes], [null, null]);
+    assert.equal('dataNascimento' in validarAluno(valido, hoje).dados, false);
+    assert.equal('observacoes' in validarAluno(valido, hoje).dados, false);
+    const campos = (extra) => validarAluno({ ...valido, ...extra }, hoje).erros.map((e) => e.campo);
+    for (const dataNascimento of ['2026-10-08', '1899-12-31', '2016-02-30', '09/03/2016']) {
+      assert.deepEqual(campos({ dataNascimento }), ['dataNascimento']);
+    }
+    assert.deepEqual(campos({ dataNascimento: '2026-10-07' }), []); // nasceu hoje
+    assert.deepEqual(campos({ observacoes: 'x'.repeat(501) }), ['observacoes']);
+    assert.deepEqual(campos({ observacoes: 42 }), ['observacoes']);
+  });
 });
 
 describe('validarHorario (RF04)', () => {

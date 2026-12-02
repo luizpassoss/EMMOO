@@ -5,10 +5,11 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import Campo from '../components/Campo.jsx';
 import { Aviso, CabecalhoPagina, Carregando, Painel, useAviso, useConfirmacao, usePainel, Vazio } from '../components/Estrutura.jsx';
 import Icone from '../components/Icone.jsx';
+import { hojeISO } from '../utils/datas.js';
 import { mapearErros } from '../utils/erros.js';
 import { foiAlterado, formatarContato, formatarMoeda, formatarMoedaCurta, iniciais, plural, semAcentos } from '../utils/format.js';
 
-const FORM_VAZIO = { nome: '', contato: '', instrumento: '', planoId: '', usuarioRespId: '' };
+const FORM_VAZIO = { nome: '', contato: '', instrumento: '', planoId: '', usuarioRespId: '', dataNascimento: '', observacoes: '' };
 const FILTROS = [
   { valor: 'ativo', rotulo: 'Ativos' },
   { valor: 'inativo', rotulo: 'Inativos' },
@@ -22,6 +23,8 @@ function dadosDoFormulario(aluno) {
     instrumento: aluno.instrumento,
     planoId: String(aluno.planoId),
     usuarioRespId: aluno.usuarioRespId ? String(aluno.usuarioRespId) : '',
+    dataNascimento: aluno.dataNascimento ?? '',
+    observacoes: aluno.observacoes ?? '',
   };
 }
 
@@ -341,6 +344,25 @@ export default function AlunosPage() {
               </select>
             </Campo>
           </div>
+          <div className="grade">
+            <Campo rotulo="Data de nascimento (opcional)" erro={errosForm.dataNascimento}>
+              <input
+                name="dataNascimento"
+                type="date"
+                min="1900-01-01"
+                max={hojeISO()}
+                value={form.dataNascimento}
+                onChange={alterarCampo}
+              />
+            </Campo>
+          </div>
+          <Campo
+            rotulo="Observações (opcional)"
+            erro={errosForm.observacoes}
+            dica="Só a coordenação e os professores veem. Ex.: canhota, prefere repertório popular."
+          >
+            <textarea name="observacoes" rows={3} maxLength={500} value={form.observacoes} onChange={alterarCampo} />
+          </Campo>
         </Painel>
       )}
 

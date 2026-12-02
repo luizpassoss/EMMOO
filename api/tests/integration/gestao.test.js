@@ -201,6 +201,11 @@ describe('API EMMOO — gestão do dia a dia', () => {
     const presenca = await chamar('GET', `/relatorios/mensal/csv?mes=${mes}&tipo=presenca`, { token: coordenacao });
     assert.equal(presenca.headers.get('content-disposition'), `attachment; filename="presenca-${mes}.csv"`);
     assert.match(presenca.body.toString('utf8'), /Aluno;Aulas;Presenças;Faltas;Reposições;Presença \(%\)/);
+    const professores = await chamar('GET', `/relatorios/mensal/csv?mes=${mes}&tipo=professores`, { token: coordenacao });
+    assert.equal(professores.headers.get('content-disposition'), `attachment; filename="professores-${mes}.csv"`);
+    const [cabecalhoProf, ...linhasProf] = professores.body.toString('utf8').slice(1).trim().split('\r\n');
+    assert.equal(cabecalhoProf, 'Professor(a);Aulas no mês;Realizadas;Faltas dos alunos;Reposições;Sem registro;Horas dadas');
+    assert.ok(linhasProf.some((linha) => /^Luiz;\d+;\d+;\d+;\d+;\d+;\d+,\d$/.test(linha)), linhasProf.join(' | '));
     assert.equal((await chamar('GET', `/relatorios/mensal/csv?tipo=outra`, { token: coordenacao })).status, 400);
     assert.equal((await chamar('GET', `/relatorios/mensal/csv`, { token: professor })).status, 403);
   });

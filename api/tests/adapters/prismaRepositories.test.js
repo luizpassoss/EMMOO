@@ -30,6 +30,7 @@ function criarPrismaFake(respostas = {}) {
     aula: modelo('aula'),
     diarioAula: modelo('diarioAula'),
     feriado: modelo('feriado'),
+    ausencia: modelo('ausencia'),
     solicitacao: modelo('solicitacao'),
     mensalidade: modelo('mensalidade'),
     alerta: modelo('alerta'),
@@ -276,6 +277,35 @@ describe('repositórios Prisma — toda consulta fica na escola', () => {
     ]);
   });
 
+  it('ausências: filtram professor e período pela sobreposição, sempre na escola, com datas "AAAA-MM-DD"', async () => {
+    const data = (iso) => new Date(`${iso}T00:00:00.000Z`);
+    let removidas = 1;
+    const prisma = criarPrismaFake({
+      'ausencia.findMany': [{ id: 1, professorId: 2, inicio: data('2026-10-12'), fim: data('2026-10-16'), motivo: 'Férias' }],
+      'ausencia.findFirst': { id: 1, professorId: 2, inicio: data('2026-10-12'), fim: data('2026-10-16') },
+      'ausencia.create': ({ data: dados }) => ({ id: 2, ...dados }),
+      'ausencia.deleteMany': () => ({ count: removidas }),
+    });
+    const { ausencias } = daEscola(prisma);
+
+    const [ferias] = await ausencias.list({ professorId: 2, inicio: '2026-10-01', fim: '2026-10-31' });
+    assert.deepEqual([ferias.inicio, ferias.fim, ferias.motivo], ['2026-10-12', '2026-10-16', 'Férias']);
+    assert.deepEqual(prisma.chamadas[0][1], {
+      where: { professorId: 2, inicio: { lte: data('2026-10-31') }, fim: { gte: data('2026-10-01') }, escolaId: ESCOLA },
+      orderBy: [{ inicio: 'asc' }, { fim: 'asc' }],
+    });
+    await ausencias.list();
+    assert.deepEqual(prisma.chamadas[1][1].where, { escolaId: ESCOLA });
+    assert.equal((await ausencias.findById(1)).fim, '2026-10-16');
+    assert.deepEqual(prisma.chamadas[2][1].where, { id: 1, escolaId: ESCOLA });
+    const criada = await ausencias.create({ professorId: 2, inicio: '2026-11-02', fim: '2026-11-02', motivo: null });
+    assert.deepEqual([criada.inicio, criada.escolaId], ['2026-11-02', ESCOLA]);
+    assert.equal(await ausencias.remove(1), true);
+    assert.deepEqual(prisma.chamadas.at(-1)[1].where, { id: 1, escolaId: ESCOLA });
+    removidas = 0;
+    assert.equal(await ausencias.remove(1), false);
+  });
+
   it('usuários: busca por e-mail, usuário (login) e id dentro da escola, e normaliza ao criar', async () => {
     const prisma = criarPrismaFake({ 'usuario.create': ({ data }) => ({ id: 1, ...data }) });
     const { usuarios } = daEscola(prisma);
@@ -321,10 +351,14 @@ describe('repositórios Prisma — toda consulta fica na escola', () => {
   });
 
   it('alunos e usuários: filtros opcionais, sempre com a escola', async () => {
-    const prisma = criarPrismaFake({ 'aluno.create': ({ data }) => ({ id: 1, ...data }) });
+    const prisma = criarPrismaFake({
+      'aluno.create': ({ data }) => ({ id: 1, ...data }),
+      'aluno.findMany': [{ id: 5, nome: 'Ana', dataNascimento: new Date('2016-03-09T00:00:00.000Z') }],
+    });
     const { alunos, usuarios } = daEscola(prisma);
 
-    await alunos.list({ status: 'ativo', usuarioRespId: 3 });
+    // A data de nascimento (DATE no banco) vai e volta como "AAAA-MM-DD".
+    assert.equal((await alunos.list({ status: 'ativo', usuarioRespId: 3 }))[0].dataNascimento, '2016-03-09');
     await alunos.list();
     await usuarios.list({ papel: 'professor' });
     await usuarios.list();
@@ -340,6 +374,10 @@ describe('repositórios Prisma — toda consulta fica na escola', () => {
       ],
     );
     assert.equal((await alunos.create({ nome: 'Ana' })).escolaId, ESCOLA);
+    const comData = await alunos.create({ nome: 'Bia', dataNascimento: '2015-12-25' });
+    assert.equal(prisma.chamadas.at(-1)[1].data.dataNascimento.toISOString(), '2015-12-25T00:00:00.000Z');
+    assert.equal(comData.dataNascimento, '2015-12-25');
+    assert.equal((await alunos.create({ nome: 'Rui', dataNascimento: null })).dataNascimento, null);
   });
 
   it('alunos: edita só dentro da escola', async () => {

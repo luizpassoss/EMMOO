@@ -23,6 +23,8 @@ test.describe('coordenação: o caminho completo de um aluno novo', () => {
     await page.getByLabel('Nome', { exact: true }).fill(aluno);
     await page.getByLabel('Contato').fill('(47) 99999-1234');
     await page.getByLabel('Instrumento').fill('Piano');
+    await page.getByLabel('Data de nascimento (opcional)').fill('2015-05-20');
+    await page.getByLabel('Observações (opcional)').fill('Começou agora; prefere músicas conhecidas.');
     // A opção mostra o nome e o valor ("Plano E2E PC — R$ 155"): escolhe pelo começo do texto.
     const opcaoDoPlano = page.getByLabel('Plano', { exact: true }).locator('option', { hasText: plano });
     await page.getByLabel('Plano', { exact: true }).selectOption(await opcaoDoPlano.getAttribute('value'));
@@ -140,6 +142,35 @@ test.describe('coordenação: o caminho completo de um aluno novo', () => {
     await troca.getByLabel('Novo professor(a)').selectOption({ label: nome });
     await troca.getByRole('button', { name: 'Trocar professor' }).click();
     await expect(page.getByRole('status')).toContainText(`passou para ${nome}.`);
+  });
+
+  test('registra e remove a ausência de um professor pela agenda', async ({ page }, testInfo) => {
+    const marca = `${sufixo(testInfo)} ${Date.now() % 100000}`;
+    const nome = `Ausente E2E ${marca}`;
+    await entrar(page, USUARIOS.coordenacao);
+    await page.goto('/usuarios');
+    await page.getByRole('button', { name: 'Novo usuário' }).click();
+    const cadastro = page.getByRole('dialog', { name: 'Novo usuário' });
+    await cadastro.getByLabel('Nome', { exact: true }).fill(nome);
+    await cadastro.getByLabel('E-mail').fill(`ausente-${marca.replace(' ', '-').toLowerCase()}@emmoo.com.br`);
+    await cadastro.getByLabel('Senha', { exact: true }).fill('segredo1');
+    await cadastro.getByRole('button', { name: 'Criar acesso' }).click();
+    await expect(page.getByRole('status')).toContainText(`Acesso de ${nome} criado`);
+
+    await page.goto('/agenda');
+    await page.getByRole('button', { name: /Ausências de professores/ }).click();
+    const secao = page.locator('section.card', { has: page.getByRole('button', { name: /Ausências de professores/ }) });
+    await secao.getByLabel('Professor(a)').selectOption({ label: nome });
+    await secao.getByLabel('De').fill(proximoDiaDaSemana(1, 60));
+    await secao.getByLabel('Motivo (opcional)').fill('Curso');
+    await secao.getByRole('button', { name: 'Registrar' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Registrar ausência' }).click();
+    await expect(page.getByRole('status')).toContainText(`Ausência de ${nome} registrada.`);
+    await expect(secao.getByRole('button', { name: `Remover a ausência de ${nome}` })).toBeVisible(); // na lista
+
+    await secao.getByRole('button', { name: `Remover a ausência de ${nome}` }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remover' }).click();
+    await expect(page.getByRole('status')).toContainText(`Ausência de ${nome} removida.`);
   });
 
   test('configura o Pix da escola e confere o QR de exemplo', async ({ page }, testInfo) => {

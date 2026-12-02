@@ -22,6 +22,7 @@ const RELATORIO = {
     percentual: 75,
     porAluno: [{ aluno: 'Ana Beatriz', aulas: 4, presencas: 3, faltas: 1, reposicoes: 1, percentual: 75 }],
   },
+  porProfessor: [{ professor: 'Luiz', aulas: 8, realizadas: 5, faltas: 1, reposicoes: 1, aRegistrar: 2, horas: 3.8 }],
 };
 
 function renderizar(inicio = '/relatorios') {
@@ -39,7 +40,9 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 9, 17, 10, 0));
   vi.clearAllMocks();
   api.get.mockImplementation(async (caminho) =>
-    caminho.endsWith('2026-10') ? RELATORIO : { ...RELATORIO, mes: '2026-09', mensalidades: [], presenca: { percentual: null, porAluno: [] } },
+    caminho.endsWith('2026-10')
+      ? RELATORIO
+      : { ...RELATORIO, mes: '2026-09', mensalidades: [], presenca: { percentual: null, porAluno: [] }, porProfessor: [] },
   );
 });
 
@@ -70,7 +73,7 @@ describe('RelatoriosPage (RF15)', () => {
     await screen.findByText('Outubro de 2026');
     fireEvent.click(screen.getByRole('button', { name: 'Mês anterior' }));
     expect(await screen.findByText('Nenhuma mensalidade neste mês.')).toBeInTheDocument();
-    expect(screen.getByText('Nenhuma aula neste mês.')).toBeInTheDocument();
+    expect(screen.getAllByText('Nenhuma aula neste mês.')).toHaveLength(2); // presença e professores
     expect(api.get).toHaveBeenLastCalledWith('/relatorios/mensal?mes=2026-09');
   });
 
@@ -104,6 +107,19 @@ describe('RelatoriosPage (RF15)', () => {
     api.baixar.mockResolvedValue({ conteudo: csv, arquivo: null });
     fireEvent.click(screen.getByRole('button', { name: 'Baixar planilha de presença (CSV)' }));
     await waitFor(() => expect(salvarArquivo).toHaveBeenLastCalledWith(csv, 'presenca-2026-10.csv'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Baixar planilha de professores (CSV)' }));
+    await waitFor(() => expect(salvarArquivo).toHaveBeenLastCalledWith(csv, 'professores-2026-10.csv'));
+  });
+
+  it('o mês de cada professor: aulas, realizadas, faltas, reposições, sem registro (em destaque) e horas', async () => {
+    renderizar();
+    const tabela = (await screen.findByRole('heading', { name: 'Por professor' })).closest('article');
+    const linha = within(tabela).getByRole('row', { name: /Luiz/ });
+    expect(within(linha).getAllByRole('cell').map((celula) => celula.textContent)).toEqual(['8', '5', '1', '1', '2', '3,8 h']);
+    expect(within(linha).getAllByRole('cell')[4]).toHaveClass('numero-atencao');
+    fireEvent.click(screen.getByRole('button', { name: 'Mês anterior' }));
+    expect(await screen.findAllByText('Nenhuma aula neste mês.')).toHaveLength(2); // presença e professores
   });
 
   it('valor ajustado e cobrança cancelada aparecem na tabela; a cancelada fica fora do previsto', async () => {

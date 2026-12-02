@@ -11,6 +11,7 @@ import {
   horaAtual,
   horaFim,
   hojeISO,
+  nomeDoMes,
   rotuloDiaRelativo,
   somarDias,
 } from '../utils/datas.js';
@@ -123,6 +124,42 @@ function AlunosParaAgendar({ lista }) {
           </button>
         </div>
       )}
+    </article>
+  );
+}
+
+/**
+ * Aniversariantes do mês (alunos ativos com data de nascimento): o dia, a idade que completam e um destaque no dia.
+ * Tocar leva ao histórico do aluno, de onde sai o WhatsApp da família.
+ */
+function Aniversariantes({ lista }) {
+  if (!lista || lista.length === 0) return null;
+  const hoje = hojeISO();
+  return (
+    <article className="card card-lista">
+      <div className="card-lista-titulo">
+        <h2>Aniversariantes de {nomeDoMes(hoje.slice(0, 7)).split(' ')[0]}</h2>
+        <span className="texto-suave">{lista.length}</span>
+      </div>
+      <ul className="lista">
+        {lista.map((item) => (
+          <li key={item.id}>
+            <Link to={`/alunos/${item.id}`} className="linha">
+              <span className="avatar" aria-hidden="true">
+                {iniciais(item.nome)}
+              </span>
+              <span className="linha-texto">
+                <strong>{item.nome}</strong>
+                <small>
+                  {formatarData(item.data)} · faz {plural(item.idade, 'ano', 'anos')}
+                </small>
+              </span>
+              {item.data === hoje && <span className="pill pill-realizada">Hoje</span>}
+              <Icone nome="proximo" tamanho={18} className="linha-seta" />
+            </Link>
+          </li>
+        ))}
+      </ul>
     </article>
   );
 }
@@ -307,6 +344,7 @@ export default function DashboardPage() {
       {usuario?.papel === 'coordenacao' && indicadores?.alunosAtivos > 0 && (
         <AlunosParaAgendar lista={indicadores.alunosParaAgendar} />
       )}
+      {usuario?.papel === 'coordenacao' && <Aniversariantes lista={indicadores?.aniversariantes} />}
 
       {!ehResponsavel && (
         <article className="card">

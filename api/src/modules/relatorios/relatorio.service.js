@@ -7,15 +7,40 @@ import {
   situacaoDaMensalidade,
   somarMeses,
 } from '../../domain/mensalidades.js';
+import { jaComecou } from '../../domain/agenda.js';
 import { dataCsv, gerarCsv, numeroCsv } from '../../shared/csv.js';
 import { formatarDataBR, horaAtual, hojeISO, somarDias } from '../../shared/datas.js';
 import { ValidationError } from '../../shared/errors.js';
 import { percentualDePresenca } from '../indicadores/indicador.service.js';
 
 const SITUACAO = { paga: 'Paga', pendente: 'Pendente', atrasada: 'Atrasada', cancelada: 'Cancelada' };
-export const PLANILHAS = ['mensalidades', 'presenca'];
+export const PLANILHAS = ['mensalidades', 'presenca', 'professores'];
 const somar = (lista) => Math.round(lista.reduce((total, item) => total + Number(item.valor), 0) * 100) / 100;
 const porNome = (a, b) => a.aluno.localeCompare(b.aluno, 'pt-BR');
+/** Horas, com uma casa decimal, a partir de minutos (ex.: 135 → 2,3). */
+const emHoras = (minutos) => Math.round((minutos / 60) * 10) / 10;
+
+/**
+ * O mês de cada professor, para o acompanhamento e o pagamento da equipe: as aulas marcadas (sem as canceladas),
+ * as realizadas (e as horas delas), as faltas dos alunos, as reposições e as que já passaram sem registro de presença.
+ */
+export function resumoPorProfessor(aulasDoMes, nomeDoProfessor, momento) {
+  return [...new Set(aulasDoMes.map((aula) => aula.professorId))]
+    .map((professorId) => {
+      const doProfessor = aulasDoMes.filter((aula) => aula.professorId === professorId);
+      const realizadas = doProfessor.filter((aula) => aula.status === 'realizada');
+      return {
+        professor: nomeDoProfessor(professorId),
+        aulas: doProfessor.length,
+        realizadas: realizadas.length,
+        faltas: doProfessor.filter((aula) => aula.status === 'falta').length,
+        reposicoes: doProfessor.filter((aula) => aula.reposicaoDeId != null).length,
+        aRegistrar: doProfessor.filter((aula) => aula.status === 'agendada' && jaComecou(aula, momento)).length,
+        horas: emHoras(realizadas.reduce((total, aula) => total + aula.duracaoMin, 0)),
+      };
+    })
+    .sort((a, b) => a.professor.localeCompare(b.professor, 'pt-BR'));
+}
 
 /** RF15 — relatório mensal (financeiro e presença), na tela, em PDF e em planilha (CSV) para a contabilidade. */
 export function createRelatorioService({
@@ -32,12 +57,15 @@ export function createRelatorioService({
     const mes = query.mes || mesDaData(hoje());
     if (!isMesReferencia(mes)) throw new ValidationError([{ campo: 'mes', mensagem: 'Informe um mês válido.' }]);
     const periodo = { inicio: `${mes}-01`, fim: somarDias(`${somarMeses(mes, 1)}-01`, -1) };
-    const [todos, doMes, mensalidadesDoMes, responsaveis] = await Promise.all([
+    const [todos, doMes, mensalidadesDoMes, responsaveis, professores] = await Promise.all([
       alunos.list(),
       aulas.list(periodo),
       mensalidades.list({ mes }),
       usuarios ? usuarios.list({ papel: 'responsavel' }) : [],
+      usuarios ? usuarios.list({ papel: 'professor' }) : [],
     ]);
+    const professorPorId = new Map(professores.map((professor) => [professor.id, professor.nome]));
+    const nomeDoProfessor = (professorId) => professorPorId.get(professorId) ?? 'Professor excluído';
     const alunoPorId = new Map(todos.map((aluno) => [aluno.id, aluno]));
     const nomeDoAluno = (alunoId) => alunoPorId.get(alunoId)?.nome ?? 'Aluno excluído';
     const responsavelPorId = new Map(responsaveis.map((responsavel) => [responsavel.id, responsavel.nome]));
@@ -98,6 +126,7 @@ export function createRelatorioService({
         })
         .sort(porNome),
       presenca: { percentual: percentualDePresenca(aconteceram), porAluno },
+      porProfessor: resumoPorProfessor(aconteceram, nomeDoProfessor, { hoje: dataDeHoje, agora: agora() }),
     };
   }
 
@@ -142,6 +171,18 @@ export function createRelatorioService({
         linha.percentual ?? '',
       ]),
     ],
+    professores: (dados) => [
+      ['Professor(a)', 'Aulas no mês', 'Realizadas', 'Faltas dos alunos', 'Reposições', 'Sem registro', 'Horas dadas'],
+      dados.porProfessor.map((linha) => [
+        linha.professor,
+        linha.aulas,
+        linha.realizadas,
+        linha.faltas,
+        linha.reposicoes,
+        linha.aRegistrar,
+        numeroCsv(linha.horas, 1),
+      ]),
+    ],
   };
 
   return {
@@ -154,7 +195,7 @@ export function createRelatorioService({
     async csv(query = {}) {
       const tipo = query.tipo || 'mensalidades';
       if (!PLANILHAS.includes(tipo)) {
-        throw new ValidationError([{ campo: 'tipo', mensagem: 'Escolha a planilha: mensalidades ou presenca.' }]);
+        throw new ValidationError([{ campo: 'tipo', mensagem: 'Escolha a planilha: mensalidades, presenca ou professores.' }]);
       }
       const dados = await mensal(query);
       const [cabecalho, linhas] = PLANILHA[tipo](dados);

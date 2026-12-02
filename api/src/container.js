@@ -10,6 +10,7 @@ import { createAulaService } from './modules/aulas/aula.service.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createDadosEscolaService } from './modules/escolas/dadosEscola.service.js';
 import { createEscolaService } from './modules/escolas/escola.service.js';
+import { createAusenciaService } from './modules/ausencias/ausencia.service.js';
 import { createFeriadoService } from './modules/feriados/feriado.service.js';
 import { createHistoricoService } from './modules/historico/historico.service.js';
 import { createHorarioService } from './modules/horarios/horario.service.js';
@@ -62,17 +63,48 @@ export async function createContainer(env) {
   const porEscola = new Map();
   function servicosDaEscola(escolaId) {
     if (!porEscola.has(escolaId)) {
-      const { usuarios, planos, alunos, horarios, aulas, feriados, solicitacoes, diarios, mensalidades, alertas } =
-        paraEscola(escolaId);
+      const {
+        usuarios,
+        planos,
+        alunos,
+        horarios,
+        aulas,
+        feriados,
+        ausencias,
+        solicitacoes,
+        diarios,
+        mensalidades,
+        alertas,
+      } = paraEscola(escolaId);
       const escola = () => escolas.findById(escolaId);
-      const reposicoes = createReposicaoService({ aulas, alunos, usuarios, horarios, feriados, solicitacoes, diarios });
+      const reposicoes = createReposicaoService({
+        aulas,
+        alunos,
+        usuarios,
+        horarios,
+        feriados,
+        ausencias,
+        solicitacoes,
+        diarios,
+      });
       porEscola.set(escolaId, {
         usuarios: createUsuarioService({ usuarios, passwordHasher, horarios, aulas }),
         planos: createPlanoService({ planos, alunos }),
-        alunos: createAlunoService({ alunos, planos, usuarios, aulas, feriados, mensalidades }),
-        horarios: createHorarioService({ horarios, aulas, usuarios, feriados, alunos }),
-        aulas: createAulaService({ aulas, alunos, planos, usuarios, feriados, solicitacoes, diarios, reposicoes }),
-        feriados: createFeriadoService({ feriados, aulas, alunos }),
+        alunos: createAlunoService({ alunos, planos, usuarios, aulas, feriados, mensalidades, ausencias }),
+        horarios: createHorarioService({ horarios, aulas, usuarios, feriados, alunos, ausencias }),
+        aulas: createAulaService({
+          aulas,
+          alunos,
+          planos,
+          usuarios,
+          feriados,
+          solicitacoes,
+          diarios,
+          reposicoes,
+          ausencias,
+        }),
+        feriados: createFeriadoService({ feriados, aulas, alunos, ausencias }),
+        ausencias: createAusenciaService({ ausencias, aulas, alunos, usuarios, mailer, escola, appUrl: env.appUrl }),
         reposicoes,
         mensalidades: createMensalidadeService({
           mensalidades,

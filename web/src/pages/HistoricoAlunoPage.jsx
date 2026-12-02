@@ -2,13 +2,29 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import LinkWhatsApp from '../components/LinkWhatsApp.jsx';
 import AulaPainel from '../components/AulaPainel.jsx';
 import { Aviso, CabecalhoPagina, Carregando, Indicador, useAviso, usePainel, Vazio } from '../components/Estrutura.jsx';
 import Icone from '../components/Icone.jsx';
+import LinkWhatsApp from '../components/LinkWhatsApp.jsx';
 import { salvarArquivo } from '../utils/arquivo.js';
-import { formatarData, formatarDataCompleta, formatarMomento, hojeISO, nomeDoMes, rotuloDia, rotuloDiaRelativo } from '../utils/datas.js';
-import { formatarMoeda, formatarPercentual, linkDoContato, rotuloStatusAula, rotuloStatusMensalidade } from '../utils/format.js';
+import {
+  formatarData,
+  formatarDataCompleta,
+  formatarMomento,
+  hojeISO,
+  idade,
+  nomeDoMes,
+  rotuloDia,
+  rotuloDiaRelativo,
+} from '../utils/datas.js';
+import {
+  formatarMoeda,
+  formatarPercentual,
+  linkDoContato,
+  plural,
+  rotuloStatusAula,
+  rotuloStatusMensalidade,
+} from '../utils/format.js';
 
 const AULAS_VISIVEIS = 8; // as mais recentes; o resto aparece em "Ver todas"
 const quando = (aula) => `${rotuloDia(aula.data)} às ${aula.hora}`;
@@ -95,7 +111,12 @@ export default function HistoricoAlunoPage() {
   const { aluno, resumo, aulas, proximas, solicitacoes, mensalidades } = historico;
   const ehProfessor = usuario?.papel === 'professor';
   const ehCoordenacao = usuario?.papel === 'coordenacao';
-  const descricao = [aluno.instrumento, aluno.plano?.nome, aluno.responsavel && `Responsável: ${aluno.responsavel.nome}`]
+  const descricao = [
+    aluno.instrumento,
+    aluno.dataNascimento && plural(idade(aluno.dataNascimento), 'ano', 'anos'),
+    aluno.plano?.nome,
+    aluno.responsavel && `Responsável: ${aluno.responsavel.nome}`,
+  ]
     .filter(Boolean)
     .join(' · ');
   const aulasVisiveis = todas ? aulas : aulas.slice(0, AULAS_VISIVEIS);
@@ -161,6 +182,14 @@ export default function HistoricoAlunoPage() {
             }
           />
         </div>
+      )}
+
+      {/* O que a equipe anotou sobre o aluno (a família não vê). */}
+      {aluno.observacoes && (
+        <article className="card">
+          <h2 className="secao-titulo">Observações da equipe</h2>
+          <p className="texto-livre">{aluno.observacoes}</p>
+        </article>
       )}
 
       <article className="card">

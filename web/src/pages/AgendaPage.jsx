@@ -13,6 +13,7 @@ import {
   usePainel,
 } from '../components/Estrutura.jsx';
 import FormAgendarAula from '../components/FormAgendarAula.jsx';
+import AusenciasDosProfessores from '../components/AusenciasDosProfessores.jsx';
 import FeriadosDaEscola from '../components/FeriadosDaEscola.jsx';
 import HorariosDisponiveis from '../components/HorariosDisponiveis.jsx';
 import Icone from '../components/Icone.jsx';
@@ -83,6 +84,7 @@ export default function AgendaPage() {
   const [professorFiltro, setProfessorFiltro] = useState(() => (/^\d+$/.test(params.get('professor') ?? '') ? params.get('professor') : ''));
   const [aulas, setAulas] = useState([]);
   const [feriados, setFeriados] = useState([]); // feriados e recessos que tocam a semana
+  const [ausencias, setAusencias] = useState([]); // ausências de professores na semana (escola)
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
   const [versao, setVersao] = useState(0); // incrementar = recarregar a semana
@@ -119,6 +121,13 @@ export default function AgendaPage() {
       .get(`/feriados?${periodo}`)
       .then((lista) => ativo && setFeriados(lista))
       .catch(() => ativo && setFeriados([]));
+    // As ausências dos professores também só informam (a família não as vê; o professor, só as dele).
+    if (ehCoordenacao || ehProfessor) {
+      api
+        .get(`/ausencias?${periodo}${filtro}`)
+        .then((lista) => ativo && setAusencias(lista))
+        .catch(() => ativo && setAusencias([]));
+    }
     api
       .get(`/aulas?${periodo}${filtro}`)
       .then((lista) => ativo && setAulas(lista))
@@ -131,7 +140,7 @@ export default function AgendaPage() {
     return () => {
       ativo = false;
     };
-  }, [semana, professorFiltro, versao]);
+  }, [semana, professorFiltro, versao, ehCoordenacao, ehProfessor]);
 
   useEffect(() => {
     if (!ehCoordenacao) return undefined;
@@ -155,6 +164,7 @@ export default function AgendaPage() {
   const podeCancelar = (aula) =>
     (ehCoordenacao || ehProfessor) && aula.status === 'agendada' && aindaNaoComecou(aula, hoje, hora);
   const feriadoDoDia = (dia) => feriados.find((feriado) => feriado.inicio <= dia && dia <= feriado.fim);
+  const ausentesNoDia = (dia) => ausencias.filter((ausencia) => ausencia.inicio <= dia && dia <= ausencia.fim);
 
   async function cancelar(aula) {
     const quem = aula.aluno?.nome ?? 'aluno';
@@ -335,6 +345,12 @@ export default function AgendaPage() {
                   </h2>
                   <div className="dia-conteudo">
                     {feriado && <p className="dia-feriado">{feriado.descricao} · sem aula</p>}
+                    {ausentesNoDia(dia).map((ausencia) => (
+                      <p key={ausencia.id} className="dia-feriado">
+                        {ehProfessor ? 'Você está ausente' : `${ausencia.professor.nome} · ausente`}
+                        {ausencia.motivo ? ` (${ausencia.motivo})` : ''}
+                      </p>
+                    ))}
                     {doDia.length === 0 ? (
                       !feriado && (
                         <div className="dia-vazio-linha">
@@ -404,6 +420,13 @@ export default function AgendaPage() {
       {/* No fim da agenda, recolhidos: o dia a dia é a semana; feriados e horários se ajustam de vez em quando. */}
       {ehProfessor && <HorariosDisponiveis recolhivel />}
       {ehCoordenacao && <FeriadosDaEscola recolhivel onAlterado={() => setVersao((atual) => atual + 1)} />}
+      {ehCoordenacao && (
+        <AusenciasDosProfessores
+          recolhivel
+          professores={listas?.professores ?? []}
+          onAlterado={() => setVersao((atual) => atual + 1)}
+        />
+      )}
       {detalhe !== null && /^\d+$/.test(detalhe) && (
         <AulaPainel
           key={detalhe}

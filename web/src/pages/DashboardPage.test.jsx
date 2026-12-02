@@ -238,6 +238,26 @@ describe('DashboardPage — alunos para agendar (fim da série de aulas)', () =>
     expect(within(cartao).getByRole('link', { name: /Pedro Henrique/ })).toHaveTextContent('Renovar');
   });
 
+  it('aniversariantes do mês: dia, idade que completam e o destaque de hoje; sem ninguém, nada aparece', async () => {
+    const aniversariantes = [
+      { id: 2, nome: 'Pedro Henrique', data: '2026-10-03', idade: 12 },
+      { id: 1, nome: 'Ana Beatriz', data: '2026-10-07', idade: 10 },
+    ];
+    simular({ indicadores: { ...INDICADORES.coordenacao, alunosParaAgendar: [], aniversariantes } });
+    const { unmount } = renderizar('coordenacao');
+    const cartao = (await screen.findByRole('heading', { name: 'Aniversariantes de outubro' })).closest('article');
+    const [pedro, ana] = within(cartao).getAllByRole('link');
+    expect(pedro).toHaveTextContent('03/10 · faz 12 anos');
+    expect(pedro).not.toHaveTextContent('Hoje');
+    expect(ana).toHaveTextContent('07/10 · faz 10 anosHoje'); // é hoje (07/10)
+    expect(ana).toHaveAttribute('href', '/alunos/1');
+    unmount();
+    simular({ indicadores: { ...INDICADORES.coordenacao, alunosParaAgendar: [], aniversariantes: [] } });
+    renderizar('coordenacao');
+    await screen.findByText('Alunos ativos');
+    expect(screen.queryByRole('heading', { name: /Aniversariantes/ })).not.toBeInTheDocument();
+  });
+
   it('mostra os 3 primeiros e "Ver todos" abre o resto; sem ninguém, o cartão não aparece', async () => {
     const muitos = Array.from({ length: 8 }, (_, indice) => ({ ...PARA_AGENDAR[0], aluno: { ...PARA_AGENDAR[0].aluno, id: 20 + indice } }));
     simular({ indicadores: { ...INDICADORES.coordenacao, alunosParaAgendar: muitos } });
