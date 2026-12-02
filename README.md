@@ -1,6 +1,8 @@
 # EMMOO — Sistema de Gestão de Agenda, Mensalidades e Presença
 
 [![CI](https://github.com/luizpassoss/EMMOO/actions/workflows/ci.yml/badge.svg)](https://github.com/luizpassoss/EMMOO/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=luizpassoss_EMMOO&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=luizpassoss_EMMOO)
+[![Cobertura](https://sonarcloud.io/api/project_badges/measure?project=luizpassoss_EMMOO&metric=coverage)](https://sonarcloud.io/summary/new_code?id=luizpassoss_EMMOO)
 
 Aplicação web (responsiva, *mobile-first*) que substitui o controle manual e o WhatsApp da **Escola de Música EMMOO**,
 centralizando agenda de aulas, reposições, presença, diário de aula e mensalidades.
