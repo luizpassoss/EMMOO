@@ -32,6 +32,62 @@ beforeEach(() => {
 });
 
 describe('PerfilPage — minha conta', () => {
+  beforeEach(() => {
+    api.get.mockResolvedValue({ ...USUARIO, telefone: '(47) 99999-0001' }); // os dados atuais, da API
+  });
+
+  it('meus dados: vêm da API e são salvos sem senha quando o e-mail não muda; a sessão é atualizada', async () => {
+    const atualizado = { ...USUARIO, nome: 'Luiz S. Souza', telefone: '(47) 98888-7777' };
+    api.put.mockResolvedValue(atualizado);
+    const { entrar } = renderizar(<PerfilPage />);
+    await waitFor(() => expect(screen.getByLabelText('Telefone (opcional)')).toHaveValue('(47) 99999-0001'));
+    expect(screen.getByRole('button', { name: 'Salvar dados' })).toBeDisabled(); // nada mudou ainda
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: ' Luiz S. Souza ' } });
+    const telefone = screen.getByLabelText('Telefone (opcional)');
+    fireEvent.change(telefone, { target: { value: '47988887777' } });
+    fireEvent.blur(telefone);
+    expect(telefone).toHaveValue('(47) 98888-7777');
+    expect(screen.queryByLabelText('Sua senha')).not.toBeInTheDocument(); // o e-mail não mudou
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar dados' }));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith('/auth/perfil', {
+        nome: 'Luiz S. Souza',
+        email: 'luiz@emmoo.com.br',
+        telefone: '(47) 98888-7777',
+      }),
+    );
+    expect(entrar).toHaveBeenCalledWith({ token: 'token-antigo', usuario: atualizado });
+    expect(await screen.findByRole('status')).toHaveTextContent('Dados atualizados.');
+  });
+
+  it('meus dados: trocar o e-mail pede a senha; e-mail de outra pessoa aparece no campo', async () => {
+    renderizar(<PerfilPage />);
+    await waitFor(() => expect(screen.getByLabelText('Telefone (opcional)')).toHaveValue('(47) 99999-0001'));
+    fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'luiz.novo@emmoo.com.br' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar dados' }));
+    expect(screen.getByText('Para trocar o e-mail, informe a sua senha.')).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
+
+    api.put.mockRejectedValueOnce(new ApiError(409, 'E-mail já cadastrado nesta escola.'));
+    fireEvent.change(screen.getByLabelText('Sua senha'), { target: { value: 'Luiz123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar dados' }));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith('/auth/perfil', {
+        nome: 'Luiz Souza',
+        email: 'luiz.novo@emmoo.com.br',
+        telefone: '(47) 99999-0001',
+        senhaAtual: 'Luiz123',
+      }),
+    );
+    expect(await screen.findByText('E-mail já cadastrado nesta escola.')).toBeInTheDocument();
+    expect(screen.getByLabelText('E-mail')).toHaveAttribute('aria-invalid', 'true');
+
+    api.put.mockResolvedValueOnce({ ...USUARIO, email: 'luiz.novo@emmoo.com.br' });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar dados' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Dados atualizados. Para entrar, use o e-mail novo.');
+    expect(screen.queryByLabelText('Sua senha')).not.toBeInTheDocument();
+  });
+
   it('mostra os dados de acesso e troca a senha, seguindo com o token novo', async () => {
     const sessao = { token: 'token-novo', usuario: USUARIO };
     api.put.mockResolvedValue(sessao);

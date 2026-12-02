@@ -11,6 +11,7 @@ export function aulaRoutes({ controller, authenticate, authorize }) {
   router.post('/', authorize('coordenacao'), asyncHandler(controller.agendar)); // RN01
   router.patch('/:id/cancelar', escola, asyncHandler(controller.cancelar));
   router.patch('/:id/remarcar', escola, asyncHandler(controller.remarcar)); // nova data e horário, mesma aula
+  router.patch('/:id/professor', authorize('coordenacao'), asyncHandler(controller.trocarProfessor)); // esta ou a série
   router.post('/:id/falta', familia, asyncHandler(controller.avisarFalta)); // RF06
   router.patch('/:id/presenca', escola, asyncHandler(controller.registrarPresenca)); // RF08
   router.put('/:id/diario', escola, asyncHandler(controller.salvarDiario)); // RF09

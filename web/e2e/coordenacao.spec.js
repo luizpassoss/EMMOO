@@ -61,6 +61,87 @@ test.describe('coordenação: o caminho completo de um aluno novo', () => {
     expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
   });
 
+  test('cadastra professora com instrumento, telefone e outro horário no sábado; depois troca o sábado', async ({ page }, testInfo) => {
+    // Os dois projetos usam o mesmo banco: nome e e-mail únicos (também numa nova tentativa do mesmo teste).
+    const marca = `${sufixo(testInfo)} ${Date.now() % 100000}`;
+    const nome = `Professora E2E ${marca}`;
+    await entrar(page, USUARIOS.coordenacao);
+    await page.goto('/usuarios');
+    await page.getByRole('button', { name: 'Novo usuário' }).click();
+    const painel = page.getByRole('dialog', { name: 'Novo usuário' });
+    await painel.getByLabel('Nome', { exact: true }).fill(nome);
+    await painel.getByLabel('E-mail').fill(`prof-${marca.replace(' ', '-').toLowerCase()}@emmoo.com.br`);
+    await painel.getByLabel('Senha', { exact: true }).fill('segredo1');
+    await painel.getByLabel('Telefone (opcional)').fill('47999990009');
+    const instrumentos = painel.getByLabel('Instrumentos que ensina');
+    await instrumentos.fill('Saxofone');
+    await instrumentos.press('Enter'); // adiciona, sem enviar o formulário
+    await expect(painel.getByRole('list', { name: 'Instrumentos escolhidos' })).toHaveText('Saxofone');
+
+    // Segunda a sexta à tarde (a sugestão) e, num segundo período, sábado de manhã com aulas de 1 hora.
+    const grade = painel.getByRole('region', { name: 'Horários de atendimento' });
+    await grade.getByRole('button', { name: 'Adicionar período' }).click();
+    const sabado = grade.getByRole('group', { name: 'Período 2' });
+    await expect(sabado.getByRole('checkbox', { name: 'Sábado' })).toBeChecked();
+    await sabado.getByLabel('Cada aula').selectOption('60');
+    await expect(grade.getByText('Ao todo, 29 horários na semana.')).toBeVisible();
+    await painel.getByRole('button', { name: 'Criar acesso' }).click();
+    await expect(page.getByRole('status')).toContainText(`Acesso de ${nome} criado, com 29 horários de atendimento.`);
+
+    // A lista mostra o instrumento; a edição, o telefone e os horários por período.
+    const linha = page.getByRole('button', { name: new RegExp(nome) });
+    await expect(linha).toContainText('Saxofone');
+    await linha.click();
+    const edicao = page.getByRole('dialog', { name: 'Editar usuário' });
+    await expect(edicao.getByLabel('Telefone (opcional)')).toHaveValue('(47) 99999-0009');
+    const horarios = edicao.getByRole('region', { name: 'Horários de atendimento' });
+    // O resumo mostra até o fim da última aula: das 14:00, aulas de 45 min, a última termina às 17:45.
+    await expect(horarios.getByRole('listitem').filter({ hasText: 'Seg a Sex' })).toContainText('14:00–17:45');
+    await expect(horarios.getByRole('listitem').filter({ hasText: 'Sáb' })).toContainText('08:00–12:00');
+
+    // O sábado passa para a tarde: a grade nova substitui a anterior ao salvar.
+    await horarios.getByRole('button', { name: 'Alterar horários' }).click();
+    const sabadoNaEdicao = horarios.getByRole('group', { name: 'Período 2' });
+    await sabadoNaEdicao.getByLabel('Das').fill('13:00');
+    await sabadoNaEdicao.getByLabel('Até').fill('17:00');
+    await edicao.getByRole('button', { name: 'Salvar alterações' }).click();
+    await expect(page.getByRole('status')).toContainText('Horários de atendimento: 29 horários por semana.');
+    await linha.click();
+    await expect(
+      page.getByRole('dialog', { name: 'Editar usuário' }).getByRole('listitem').filter({ hasText: 'Sáb' }),
+    ).toContainText('13:00–17:00');
+  });
+
+  test('troca o professor de uma aula e fala com a família pelo WhatsApp', async ({ page }, testInfo) => {
+    const marca = `${sufixo(testInfo)} ${Date.now() % 100000}`;
+    const nome = `Substituta E2E ${marca}`;
+    await entrar(page, USUARIOS.coordenacao);
+    await page.goto('/usuarios');
+    await page.getByRole('button', { name: 'Novo usuário' }).click();
+    const cadastro = page.getByRole('dialog', { name: 'Novo usuário' });
+    await cadastro.getByLabel('Nome', { exact: true }).fill(nome);
+    await cadastro.getByLabel('E-mail').fill(`subst-${marca.replace(' ', '-').toLowerCase()}@emmoo.com.br`);
+    await cadastro.getByLabel('Senha', { exact: true }).fill('segredo1');
+    await cadastro.getByRole('button', { name: 'Criar acesso' }).click();
+    await expect(page.getByRole('status')).toContainText(`Acesso de ${nome} criado`);
+
+    // Uma aula da Ana, semanas à frente (cada projeto numa semana, longe das usadas nos outros testes): só ela muda.
+    await page.goto('/agenda');
+    const semanas = testInfo.project.name === 'celular' ? 4 : 3;
+    for (let i = 0; i < semanas; i += 1) await page.getByRole('button', { name: 'Próxima semana' }).click();
+    await page.getByRole('button', { name: /Ana Beatriz/ }).first().click();
+    const aula = page.getByRole('dialog', { name: 'Aula de Ana Beatriz' });
+    await expect(aula.getByRole('link', { name: 'Falar com a família' })).toHaveAttribute(
+      'href',
+      /^https:\/\/wa\.me\/5547999990001\?text=Ol%C3%A1!%20Sobre%20a%20aula%20de%20Ana/,
+    );
+    await aula.getByRole('button', { name: 'Trocar professor' }).click();
+    const troca = page.getByRole('dialog', { name: 'Trocar o professor da aula de Ana Beatriz' });
+    await troca.getByLabel('Novo professor(a)').selectOption({ label: nome });
+    await troca.getByRole('button', { name: 'Trocar professor' }).click();
+    await expect(page.getByRole('status')).toContainText(`passou para ${nome}.`);
+  });
+
   test('configura o Pix da escola e confere o QR de exemplo', async ({ page }, testInfo) => {
     await entrar(page, USUARIOS.coordenacao);
     await page.goto('/escola');

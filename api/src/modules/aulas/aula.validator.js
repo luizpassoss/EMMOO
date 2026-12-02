@@ -44,6 +44,18 @@ export function validarRemarcacao(input = {}) {
   return { erros, dados: { data: input.data, hora: input.hora } };
 }
 
+/** Troca de professor: o novo professor e se vale também para as próximas aulas do mesmo horário (`serie`). */
+export function validarTrocaDeProfessor(input = {}) {
+  const professorId = toNumber(input.professorId);
+  if (!Number.isInteger(professorId) || professorId <= 0) {
+    return { erros: [{ campo: 'professorId', mensagem: 'Escolha o novo professor.' }], dados: null };
+  }
+  if (input.serie !== undefined && typeof input.serie !== 'boolean') {
+    return { erros: [{ campo: 'serie', mensagem: 'Diga se a troca vale só para esta aula ou também para as próximas.' }], dados: null };
+  }
+  return { erros: [], dados: { professorId, serie: input.serie === true } };
+}
+
 export const STATUS_PRESENCA = ['realizada', 'falta'];
 export const TAMANHO_MAXIMO_DIARIO = 5000;
 

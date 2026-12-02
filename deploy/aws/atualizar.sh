@@ -27,6 +27,12 @@ umask 077
 } > .env.novo
 mv .env.novo .env
 
+# Backup antes de trocar a versão: ao iniciar, a API alinha as tabelas ao schema novo (prisma db push). Se o backup
+# falhar, a atualização para aqui e a versão em uso continua no ar. Na primeira instalação ainda não há banco.
+if docker compose ps --status running --services 2>/dev/null | grep -qx db; then
+  bash backup.sh
+fi
+
 aws ecr get-login-password --region "$REGIAO" | docker login --username AWS --password-stdin "${IMAGEM%%/*}" >/dev/null
 docker compose pull --quiet
 docker compose up -d --remove-orphans

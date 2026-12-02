@@ -18,6 +18,7 @@ import {
   Vazio,
 } from '../components/Estrutura.jsx';
 import CodigoPix from '../components/CodigoPix.jsx';
+import LinkWhatsApp from '../components/LinkWhatsApp.jsx';
 import Icone from '../components/Icone.jsx';
 import { formatarData, formatarDataCompleta, hojeISO, nomeDoMes, somarMeses } from '../utils/datas.js';
 import { mapearErros } from '../utils/erros.js';
@@ -86,6 +87,22 @@ function LinkDoHistorico({ aluno, className = 'botao botao-secundario' }) {
       {/* No celular, o do cabeçalho fica só no ícone (o nome continua para leitores de tela). */}
       {aluno ? `Ver os pagamentos de ${aluno.nome.split(' ')[0]}` : <span className="rotulo-opcional">Histórico de pagamentos</span>}
     </Link>
+  );
+}
+
+/**
+ * O lembrete de uma mensalidade em aberto, pronto para o WhatsApp: de quem é, o valor, o vencimento e onde ver e pagar.
+ * `endereco`: o endereço do sistema (o desta página, no navegador).
+ */
+export function lembreteDaMensalidade(mensalidade, nomeDaEscola, endereco = window.location.origin) {
+  const responsavel = mensalidade.responsavel?.nome?.split(' ')[0];
+  const ola = responsavel ? `Olá, ${responsavel}!` : 'Olá!';
+  const daEscola = nomeDaEscola ? ` Aqui é da ${nomeDaEscola}.` : '';
+  const vencimento = `${mensalidade.status === 'atrasada' ? 'venceu' : 'vence'} em ${formatarData(mensalidade.vencimento)}`;
+  return (
+    `${ola}${daEscola} Passando para lembrar da mensalidade de ${nomeDoMes(mensalidade.mesReferencia)} de ` +
+    `${mensalidade.aluno?.nome ?? 'seu dependente'}, de ${formatarMoeda(mensalidade.valor)}, que ${vencimento}. ` +
+    `Para ver e pagar, é só entrar no EMMOO: ${endereco}/mensalidades. Obrigado!`
   );
 }
 
@@ -400,6 +417,7 @@ const TITULOS = {
  * o motivo; a cancelada pode ser reaberta.
  */
 function PainelDaMensalidade({ mensalidade, onFechar, onPago, onConcluido }) {
+  const { usuario } = useAuth();
   const paga = mensalidade.status === 'paga';
   const cancelada = mensalidade.status === 'cancelada';
   const aberta = emAberto(mensalidade);
@@ -585,6 +603,12 @@ function PainelDaMensalidade({ mensalidade, onFechar, onPago, onConcluido }) {
             </div>
           )}
         </dl>
+
+        {aberta && modo === 'pagar' && mensalidade.contatoDaFamilia && (
+          <LinkWhatsApp contato={mensalidade.contatoDaFamilia} mensagem={lembreteDaMensalidade(mensalidade, usuario?.escola?.nome)}>
+            Lembrar pelo WhatsApp
+          </LinkWhatsApp>
+        )}
 
         {modo === 'pagar' && (
           <>

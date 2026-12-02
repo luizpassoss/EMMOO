@@ -197,6 +197,42 @@ describe('validarUsuario (RF01)', () => {
     assert.deepEqual(validarUsuario({ ...valido, senha: '123' }, { exigirSenha: false }).erros.map((e) => e.campo), ['senha']);
     assert.deepEqual(validarUsuario({ ...valido, senha: '' }).erros.map((e) => e.campo), ['senha']);
   });
+
+  it('telefone opcional, com DDD (10 a 13 dígitos); em branco fica sem telefone', () => {
+    for (const telefone of ['(11) 98765-4321', '11 3333-4444', '+55 47 99999-0002']) {
+      assert.equal(validarUsuario({ ...valido, telefone: ` ${telefone} ` }).dados.telefone, telefone);
+    }
+    for (const telefone of ['', '   ', null]) assert.equal(validarUsuario({ ...valido, telefone }).dados.telefone, null);
+    for (const telefone of ['9876-5432', 'abc 1234567890', '(11) 98765-4321 ramal 2', 12345678901, '1'.repeat(14)]) {
+      assert.deepEqual(validarUsuario({ ...valido, telefone }).erros, [
+        { campo: 'telefone', mensagem: 'Informe o telefone com DDD, como (11) 98765-4321.' },
+      ]);
+    }
+  });
+
+  it('instrumentos do professor: lista ou texto com vírgulas, sem repetidos (nem por acento ou maiúscula)', () => {
+    const instrumentos = (valor) => validarUsuario({ ...valido, instrumentos: valor }).dados.instrumentos;
+    assert.equal(instrumentos([' Piano ', 'Violão', 'violao', 'Canto  lírico', '']), 'Piano, Violão, Canto lírico');
+    assert.equal(instrumentos('Bateria, Percussão,, '), 'Bateria, Percussão');
+    assert.equal(instrumentos([]), '');
+    assert.equal(instrumentos(null), '');
+    const erro = (valor) => validarUsuario({ ...valido, instrumentos: valor }).erros.map((e) => e.mensagem);
+    assert.deepEqual(erro(['P']), ['Cada instrumento deve ter de 2 a 40 caracteres, sem vírgula.']);
+    assert.deepEqual(erro(['Piano, Violão']), ['Cada instrumento deve ter de 2 a 40 caracteres, sem vírgula.']);
+    assert.deepEqual(erro(['x'.repeat(41)]), ['Cada instrumento deve ter de 2 a 40 caracteres, sem vírgula.']);
+    assert.deepEqual(erro([1, 2]), ['Informe os instrumentos como uma lista de nomes.']);
+    assert.deepEqual(erro({ nome: 'Piano' }), ['Informe os instrumentos como uma lista de nomes.']);
+    assert.deepEqual(erro(Array.from({ length: 11 }, (_, i) => `Instrumento ${i}`)), ['Informe no máximo 10 instrumentos.']);
+  });
+
+  it('telefone e instrumentos ausentes ficam fora dos dados (a edição não os apaga); só professor tem instrumentos', () => {
+    assert.equal('telefone' in validarUsuario(valido).dados, false);
+    assert.equal('instrumentos' in validarUsuario(valido).dados, false);
+    // Outro perfil: os instrumentos são sempre apagados, mesmo enviados (e nem são validados).
+    const responsavel = validarUsuario({ ...valido, papel: 'responsavel', instrumentos: ['P'] });
+    assert.deepEqual([responsavel.erros, responsavel.dados.instrumentos], [[], '']);
+    assert.equal(validarUsuario({ ...valido, papel: 'coordenacao' }).dados.instrumentos, '');
+  });
 });
 
 describe('validarCadastroEscola (multi-tenant)', () => {

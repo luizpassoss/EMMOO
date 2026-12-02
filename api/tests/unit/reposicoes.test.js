@@ -229,6 +229,7 @@ describe('AulaService — aviso de falta, presença e diário (RF06, RF08, RF09)
       registrar: true,
       cancelar: false,
       remarcar: false,
+      trocarProfessor: false,
       avisarFalta: false,
       solicitarReposicao: false,
     });
@@ -240,6 +241,7 @@ describe('AulaService — aviso de falta, presença e diário (RF06, RF08, RF09)
       registrar: false,
       cancelar: false,
       remarcar: false,
+      trocarProfessor: false,
       avisarFalta: true,
       solicitarReposicao: false,
     });
@@ -248,9 +250,16 @@ describe('AulaService — aviso de falta, presença e diário (RF06, RF08, RF09)
       registrar: false,
       cancelar: true,
       remarcar: true,
+      trocarProfessor: true,
       avisarFalta: true,
       solicitarReposicao: false,
     });
+    assert.equal((await aulas.detalhe(2, COORDENACAO)).aulasDaSerie, 7); // a 2ª das 8 segundas da Ana: ela e as 6 seguintes
+    assert.equal(daMary.aulasDaSerie, undefined); // só a coordenação vê (é para a troca de professor)
+    // O contato da família (para a escola falar pelo WhatsApp): para a coordenação e o professor, não para a família.
+    assert.equal((await aulas.detalhe(2, COORDENACAO)).contatoDaFamilia, '(47) 99999-0001');
+    assert.equal(passada.contatoDaFamilia, '(47) 99999-0001');
+    assert.equal('contatoDaFamilia' in daMary, false);
     await assert.rejects(aulas.detalhe(9, MARY), NotFoundError);
     await assert.rejects(aulas.detalhe(1, { id: carla.id, papel: 'professor' }), ForbiddenError);
     await assert.rejects(aulas.detalhe('abc', COORDENACAO), ValidationError);

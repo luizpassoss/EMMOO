@@ -67,7 +67,7 @@ export async function createContainer(env) {
       const escola = () => escolas.findById(escolaId);
       const reposicoes = createReposicaoService({ aulas, alunos, usuarios, horarios, feriados, solicitacoes, diarios });
       porEscola.set(escolaId, {
-        usuarios: createUsuarioService({ usuarios, passwordHasher, horarios }),
+        usuarios: createUsuarioService({ usuarios, passwordHasher, horarios, aulas }),
         planos: createPlanoService({ planos, alunos }),
         alunos: createAlunoService({ alunos, planos, usuarios, aulas, feriados, mensalidades }),
         horarios: createHorarioService({ horarios, aulas, usuarios, feriados, alunos }),

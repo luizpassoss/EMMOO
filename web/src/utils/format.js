@@ -94,6 +94,32 @@ export function linkDoContato(valor) {
   return null;
 }
 
+/**
+ * Conversa no WhatsApp com a mensagem já escrita, para celular brasileiro: "(47) 99999-0001" →
+ * "https://wa.me/5547999990001?text=…". Telefone fixo, e-mail ou texto livre → null (o WhatsApp é do celular).
+ */
+export function linkDoWhatsApp(contato, mensagem = '') {
+  const texto = String(contato ?? '').trim();
+  if (!/^[\d\s()+.-]+$/.test(texto)) return null;
+  let digitos = texto.replace(/\D/g, '');
+  if (digitos.length === 13 && digitos.startsWith('55')) digitos = digitos.slice(2);
+  if (digitos.length !== 11 || digitos[2] !== '9') return null; // celular: DDD + 9 + oito dígitos
+  return `https://wa.me/55${digitos}${mensagem ? `?text=${encodeURIComponent(mensagem)}` : ''}`;
+}
+
+/** Para comparar e buscar sem acentos nem maiúsculas: "Violão" e "violao" são iguais. */
+export const semAcentos = (texto) =>
+  String(texto ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase();
+
+/** O professor ensina este instrumento? O do aluno é escrito à mão: "violao " encontra "Violão". */
+export function ensinaInstrumento(professor, instrumento) {
+  const alvo = semAcentos(instrumento).trim();
+  return alvo !== '' && (professor?.instrumentos ?? []).some((nome) => semAcentos(nome).trim() === alvo);
+}
+
 /** O formulário mudou em relação ao que foi carregado? Compara campo a campo, como texto. */
 export function foiAlterado(atual, inicial) {
   const chaves = new Set([...Object.keys(atual ?? {}), ...Object.keys(inicial ?? {})]);

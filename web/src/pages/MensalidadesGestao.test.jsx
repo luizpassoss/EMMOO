@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/index.js';
 import { ApiError } from '../api/client.js';
 import { AuthContext } from '../auth/AuthContext.jsx';
-import MensalidadesPage from './MensalidadesPage.jsx';
+import MensalidadesPage, { lembreteDaMensalidade } from './MensalidadesPage.jsx';
 
 vi.mock('../api/index.js', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), baixar: vi.fn() },
@@ -237,5 +237,36 @@ describe('MensalidadesPage — responsável paga pelo Pix', () => {
     expect(within(canceladas).getByText('Cobrança cancelada pela escola')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Pagar com Pix/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('A escola ainda não cadastrou a chave Pix.');
+  });
+});
+
+describe('MensalidadesPage — lembrete pelo WhatsApp', () => {
+  it('a mensagem diz de quem é, o valor, o vencimento e onde ver e pagar', () => {
+    const texto = lembreteDaMensalidade(
+      mensalidade(1, 'Ana Beatriz', 'atrasada', { vencimento: '2026-10-12' }),
+      'Escola de Música EMMOO',
+      'https://emmoo.app',
+    );
+    expect(texto).toMatch(/^Olá, Mary! Aqui é da Escola de Música EMMOO\. Passando para lembrar da mensalidade de outubro de 2026 de Ana Beatriz, de R\$\s140,00, que venceu em 12\/10\./);
+    expect(texto).toMatch(/Para ver e pagar, é só entrar no EMMOO: https:\/\/emmoo\.app\/mensalidades\. Obrigado!$/);
+    const semResponsavel = lembreteDaMensalidade(mensalidade(3, 'Zeca', 'pendente', { responsavel: null }), undefined, 'https://x');
+    expect(semResponsavel).toMatch(/^Olá! Passando para lembrar .* de Zeca, .* que vence em 22\/10\./);
+  });
+
+  it('mensalidade em aberto com celular da família: o botão abre o WhatsApp com o lembrete', async () => {
+    lista[0].contatoDaFamilia = '(47) 99999-0001';
+    lista[2].contatoDaFamilia = 'zeca@email.com'; // e-mail: sem WhatsApp
+    renderizar();
+    fireEvent.click(await screen.findByText('Ana Beatriz'));
+    const painel = await screen.findByRole('dialog', { name: 'Registrar pagamento' });
+    const link = within(painel).getByRole('link', { name: 'Lembrar pelo WhatsApp' });
+    const endereco = new URL(link.getAttribute('href'));
+    expect(endereco.origin + endereco.pathname).toBe('https://wa.me/5547999990001');
+    expect(endereco.searchParams.get('text')).toContain('mensalidade de outubro de 2026 de Ana Beatriz');
+    fireEvent.click(within(painel).getByRole('button', { name: 'Cancelar' }));
+
+    fireEvent.click(await screen.findByText('Zeca'));
+    const doZeca = await screen.findByRole('dialog', { name: 'Registrar pagamento' });
+    expect(within(doZeca).queryByRole('link', { name: 'Lembrar pelo WhatsApp' })).not.toBeInTheDocument();
   });
 });

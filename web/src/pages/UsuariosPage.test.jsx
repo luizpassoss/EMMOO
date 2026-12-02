@@ -10,7 +10,7 @@ vi.mock('../api/index.js', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.
 
 const USUARIOS = [
   { id: 3, nome: 'Mary', email: 'mary@emmoo.com.br', login: null, papel: 'responsavel' },
-  { id: 2, nome: 'Luiz', email: 'luiz@emmoo.com.br', login: 'luiz', papel: 'professor' },
+  { id: 2, nome: 'Luiz', email: 'luiz@emmoo.com.br', login: 'luiz', papel: 'professor', instrumentos: ['Violão', 'Violino'] },
   { id: 1, nome: 'Lucimara', email: 'lucimara@emmoo.com.br', login: 'admin', papel: 'coordenacao' },
 ];
 
@@ -48,18 +48,34 @@ afterEach(() => {
 });
 
 describe('UsuariosPage', () => {
-  it('lista por perfil (coordenação, professores, responsáveis) com o usuário ou o e-mail', async () => {
+  it('lista por perfil (coordenação, professores, responsáveis) com os instrumentos e o usuário ou o e-mail', async () => {
     renderizar();
     await screen.findByText('Luiz');
     expect(linhas().map(textoDaLinha)).toEqual([
       'Lucimara (você)Coordenação · admin',
-      'LuizProfessor(a) · luiz',
+      'LuizProfessor(a) · Violão, Violino · luiz',
       'MaryResponsável · mary@emmoo.com.br',
     ]);
   });
 
-  it('cria o acesso de um professor já com a grade de atendimento', async () => {
-    api.post.mockResolvedValue({ id: 4, horariosCriados: 25 });
+  it('filtra por perfil e busca por nome, e-mail ou instrumento (sem acento)', async () => {
+    renderizar();
+    await screen.findByText('Luiz');
+    const busca = screen.getByRole('searchbox', { name: 'Buscar usuário' });
+    expect(screen.getByRole('button', { name: 'Professores 1' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Professores 1' }));
+    expect(linhas().map(textoDaLinha)).toEqual(['LuizProfessor(a) · Violão, Violino · luiz']);
+    fireEvent.click(screen.getByRole('button', { name: 'Todos 3' }));
+    fireEvent.change(busca, { target: { value: 'violao' } });
+    expect(linhas().map(textoDaLinha)).toEqual(['LuizProfessor(a) · Violão, Violino · luiz']);
+    fireEvent.change(busca, { target: { value: 'MARY@' } });
+    expect(linhas().map(textoDaLinha)).toEqual(['MaryResponsável · mary@emmoo.com.br']);
+    fireEvent.change(busca, { target: { value: 'piano' } });
+    expect(screen.getByText('Nenhum usuário encontrado.')).toBeInTheDocument();
+  });
+
+  it('cria o acesso de um professor com telefone, instrumentos e horários diferentes no sábado', async () => {
+    api.post.mockResolvedValue({ id: 4, horariosCriados: 20 });
     renderizar();
     await screen.findByText('Luiz');
     fireEvent.click(screen.getByRole('button', { name: 'Novo usuário' }));
@@ -73,10 +89,28 @@ describe('UsuariosPage', () => {
     fireEvent.change(within(grade).getByLabelText('Até'), { target: { value: '17:30' } });
     expect(within(grade).getByText('4 aulas por dia (14:00, 14:45, 15:30 e 16:15) — 16 horários na semana.')).toBeInTheDocument();
 
+    // Outro período: o sábado de manhã já vem sugerido, com a mesma duração de aula.
+    fireEvent.click(within(grade).getByRole('button', { name: 'Adicionar período' }));
+    const sabado = within(grade).getByRole('group', { name: 'Período 2' });
+    expect(within(sabado).getByRole('checkbox', { name: 'Sábado' })).toBeChecked();
+    fireEvent.change(within(sabado).getByLabelText('Cada aula'), { target: { value: '60' } });
+    expect(within(sabado).getByText('4 aulas por dia (08:00, 09:00, 10:00 e 11:00) — 4 horários na semana.')).toBeInTheDocument();
+    expect(within(grade).getByText('Ao todo, 20 horários na semana.')).toBeInTheDocument();
+
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: ' Bia ' } });
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'bia@emmoo.com.br' } });
     fireEvent.change(screen.getByLabelText('Usuário (opcional)'), { target: { value: 'bia' } });
     fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'violino1' } });
+    const telefone = screen.getByLabelText('Telefone (opcional)');
+    fireEvent.change(telefone, { target: { value: '47999990001' } });
+    fireEvent.blur(telefone);
+    expect(telefone).toHaveValue('(47) 99999-0001');
+    const instrumentos = screen.getByLabelText('Instrumentos que ensina');
+    fireEvent.change(instrumentos, { target: { value: 'Piano' } });
+    fireEvent.keyDown(instrumentos, { key: 'Enter' });
+    fireEvent.change(instrumentos, { target: { value: 'piano, Teclado,' } }); // a vírgula separa; repetido não entra
+    const escolhidos = within(screen.getByRole('list', { name: 'Instrumentos escolhidos' })).getAllByRole('listitem');
+    expect(escolhidos.map((item) => item.textContent)).toEqual(['Piano', 'Teclado']);
     fireEvent.click(screen.getByRole('button', { name: 'Criar acesso' }));
 
     await waitFor(() =>
@@ -86,20 +120,43 @@ describe('UsuariosPage', () => {
         email: 'bia@emmoo.com.br',
         login: 'bia',
         senha: 'violino1',
-        horarios: { dias: [1, 2, 3, 4], inicio: '14:00', fim: '17:30', duracaoMin: 45 },
+        telefone: '(47) 99999-0001',
+        instrumentos: ['Piano', 'Teclado'],
+        horarios: {
+          faixas: [
+            { dias: [1, 2, 3, 4], inicio: '14:00', fim: '17:30', duracaoMin: 45 },
+            { dias: [6], inicio: '08:00', fim: '12:00', duracaoMin: 60 },
+          ],
+        },
       }),
     );
-    expect(await screen.findByRole('status')).toHaveTextContent('Acesso de Bia criado, com 25 horários de atendimento.');
+    expect(await screen.findByRole('status')).toHaveTextContent('Acesso de Bia criado, com 20 horários de atendimento.');
     expect(screen.queryByRole('button', { name: 'Criar acesso' })).not.toBeInTheDocument();
     expect(api.get.mock.calls.filter(([caminho]) => caminho === '/usuarios')).toHaveLength(2); // recarrega a lista
   });
 
-  it('responsável não tem grade; professor sem nenhum dia marcado fica sem horários', async () => {
+  it('períodos que se cruzam no mesmo dia: o aviso aparece na hora; remover o período tira o aviso', async () => {
+    renderizar('/usuarios?usuario=novo');
+    await screen.findByText('Luiz');
+    const grade = screen.getByRole('region', { name: 'Horários de atendimento' });
+    fireEvent.click(within(grade).getByRole('button', { name: 'Adicionar período' }));
+    const segundo = within(grade).getByRole('group', { name: 'Período 2' });
+    fireEvent.click(within(segundo).getByRole('checkbox', { name: 'Quarta' }));
+    fireEvent.change(within(segundo).getByLabelText('Até'), { target: { value: '15:00' } });
+    fireEvent.change(within(segundo).getByLabelText('Das'), { target: { value: '13:00' } });
+    expect(within(segundo).getByText('Cruza com o período 1 na quarta-feira (14:00–18:00).')).toBeInTheDocument();
+    fireEvent.click(within(grade).getByRole('button', { name: 'Remover o período 2' }));
+    expect(within(grade).queryByRole('group', { name: 'Período 2' })).not.toBeInTheDocument();
+    expect(within(grade).queryByText(/Cruza com/)).not.toBeInTheDocument();
+  });
+
+  it('responsável não tem grade nem instrumentos; professor sem nenhum dia marcado fica sem horários', async () => {
     api.post.mockResolvedValue({ id: 5, horariosCriados: 0 });
     renderizar('/usuarios?usuario=novo');
     await screen.findByText('Luiz');
     fireEvent.click(screen.getByRole('radio', { name: 'Responsável' }));
     expect(screen.queryByRole('region', { name: 'Horários de atendimento' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Instrumentos que ensina')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'Professor(a)' }));
     const grade = screen.getByRole('region', { name: 'Horários de atendimento' });
     for (const dia of ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta']) fireEvent.click(within(grade).getByRole('checkbox', { name: dia }));
@@ -111,8 +168,8 @@ describe('UsuariosPage', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Acesso de Rui criado.');
   });
 
-  it('erro da grade, devolvido pela API, aparece no campo da grade', async () => {
-    api.post.mockRejectedValue({
+  it('erro da grade, devolvido pela API, aparece no campo do período certo', async () => {
+    api.post.mockRejectedValueOnce({
       status: 400,
       message: 'Dados inválidos.',
       details: [{ campo: 'horarios.fim', mensagem: 'O término precisa ser depois do início.' }],
@@ -122,41 +179,86 @@ describe('UsuariosPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Criar acesso' }));
     expect(await screen.findByText('O término precisa ser depois do início.')).toBeInTheDocument();
     expect(screen.getByLabelText('Até')).toHaveAttribute('aria-invalid', 'true');
+
+    api.post.mockRejectedValueOnce({
+      status: 400,
+      message: 'Dados inválidos.',
+      details: [{ campo: 'horarios.faixas.1.dias', mensagem: 'Escolha ao menos um dia da semana.' }],
+    });
+    const grade = screen.getByRole('region', { name: 'Horários de atendimento' });
+    fireEvent.click(within(grade).getByRole('button', { name: 'Adicionar período' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Criar acesso' }));
+    const segundo = within(grade).getByRole('group', { name: 'Período 2' });
+    expect(await within(segundo).findByText('Escolha ao menos um dia da semana.')).toBeInTheDocument();
+    expect(within(grade).getByRole('group', { name: 'Período 1' })).not.toHaveTextContent('Escolha ao menos um dia da semana.');
   });
 
-  it('na edição do professor: o resumo dos horários e a grade para adicionar mais', async () => {
-    api.post.mockResolvedValue({ criados: 17, ignorados: 8, horarios: [] });
+  it('na edição do professor: o resumo dos horários e a troca da grade ao salvar', async () => {
+    api.put.mockResolvedValue({});
+    api.post.mockResolvedValue({ criados: 4, removidos: 0, mantidos: 8, aulasForaDaGrade: 2, horarios: Array(12).fill({}) });
     renderizar('/usuarios?usuario=2');
     const secao = await screen.findByRole('region', { name: 'Horários de atendimento' });
     expect(await within(secao).findByText('Seg e Qua')).toBeInTheDocument();
-    expect(within(secao).getByText('das 14:00 às 17:00 · 8 horários por semana')).toBeInTheDocument();
+    expect(within(secao).getByText('14:00–17:00')).toBeInTheDocument();
+    expect(within(secao).getByText('4 aulas de 45 min por dia')).toBeInTheDocument();
+    expect(within(secao).getByText('8 horários de atendimento por semana')).toBeInTheDocument();
     expect(within(secao).getByRole('link', { name: 'Ajustar na Agenda' })).toHaveAttribute('href', '/agenda?professor=2');
-    fireEvent.click(within(secao).getByRole('button', { name: 'Adicionar mais horários' }));
-    fireEvent.click(within(secao).getByRole('button', { name: 'Adicionar estes horários' }));
+
+    // A grade abre com o que ele já tem: segunda e quarta, das 14:00 às 17:00.
+    fireEvent.click(within(secao).getByRole('button', { name: 'Alterar horários' }));
+    expect(within(secao).getByRole('checkbox', { name: 'Segunda' })).toBeChecked();
+    expect(within(secao).getByRole('checkbox', { name: 'Terça' })).not.toBeChecked();
+    expect(within(secao).getByLabelText('Até')).toHaveValue('17:00');
+    fireEvent.click(within(secao).getByRole('button', { name: 'Adicionar período' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/horarios/grade', {
         professorId: 2,
-        dias: [1, 2, 3, 4, 5],
-        inicio: '14:00',
-        fim: '18:00',
-        duracaoMin: 45,
+        substituir: true,
+        faixas: [
+          { dias: [1, 3], inicio: '14:00', fim: '17:00', duracaoMin: 45 },
+          { dias: [6], inicio: '08:00', fim: '12:00', duracaoMin: 45 },
+        ],
       }),
     );
+    expect(api.put).toHaveBeenCalledWith('/usuarios/2', expect.objectContaining({ nome: 'Luiz', instrumentos: ['Violão', 'Violino'] }));
     expect(await screen.findByRole('status')).toHaveTextContent(
-      '17 horários de atendimento adicionados para Luiz. 8 já existiam.',
+      'Dados de Luiz atualizados. Horários de atendimento: 12 horários por semana. 2 aulas já marcadas ficaram fora deles e continuam na agenda.',
     );
   });
 
-  it('professor sem horários: explica a consequência e oferece definir', async () => {
+  it('na edição: abrir a grade e manter os horários atuais (ou salvar sem mudar) não troca nada', async () => {
+    api.put.mockResolvedValue({});
+    renderizar('/usuarios?usuario=2');
+    const secao = await screen.findByRole('region', { name: 'Horários de atendimento' });
+    fireEvent.click(await within(secao).findByRole('button', { name: 'Alterar horários' }));
+    fireEvent.click(within(secao).getByRole('button', { name: 'Manter os horários atuais' }));
+    expect(within(secao).getByText('Seg e Qua')).toBeInTheDocument();
+    fireEvent.click(within(secao).getByRole('button', { name: 'Alterar horários' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Dados de Luiz atualizados.');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('professor sem horários: explica, oferece definir e mostra o erro da grade (os dados já ficam salvos)', async () => {
     horariosDoProfessor = [];
-    api.post.mockRejectedValue({ status: 400, message: 'Dados inválidos.', details: [{ campo: 'dias', mensagem: 'Escolha ao menos um dia da semana.' }] });
+    api.put.mockResolvedValue({});
+    api.post.mockRejectedValue({
+      status: 400,
+      message: 'Dados inválidos.',
+      details: [{ campo: 'faixas.0.dias', mensagem: 'Escolha ao menos um dia da semana.' }],
+    });
     renderizar('/usuarios?usuario=2');
     const secao = await screen.findByRole('region', { name: 'Horários de atendimento' });
     expect(await within(secao).findByText(/Luiz ainda não tem horários de atendimento/)).toBeInTheDocument();
     fireEvent.click(within(secao).getByRole('button', { name: 'Definir horários de atendimento' }));
-    fireEvent.click(within(secao).getByRole('button', { name: 'Adicionar estes horários' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/horarios/grade', expect.objectContaining({ substituir: true })));
     expect(await within(secao).findByText('Escolha ao menos um dia da semana.')).toBeInTheDocument();
-    fireEvent.click(within(secao).getByRole('button', { name: 'Agora não' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Dados de Luiz atualizados; os horários ainda não.');
+    expect(screen.getByRole('heading', { name: 'Editar usuário' })).toBeInTheDocument(); // o painel continua aberto
+    fireEvent.click(within(secao).getByRole('button', { name: 'Deixar para depois' }));
     expect(within(secao).queryByRole('checkbox', { name: 'Segunda' })).not.toBeInTheDocument();
   });
 
@@ -178,6 +280,8 @@ describe('UsuariosPage', () => {
         email: 'mary@emmoo.com.br',
         login: '',
         senha: '',
+        telefone: '',
+        instrumentos: [],
       }),
     );
     expect(await screen.findByRole('status')).toHaveTextContent('Dados de Mary atualizados.');
@@ -208,12 +312,18 @@ describe('UsuariosPage', () => {
     api.post.mockRejectedValue({
       status: 400,
       message: 'Dados inválidos.',
-      details: [{ campo: 'senha', mensagem: 'A senha precisa ter pelo menos 6 caracteres.' }],
+      details: [
+        { campo: 'senha', mensagem: 'A senha precisa ter pelo menos 6 caracteres.' },
+        { campo: 'telefone', mensagem: 'Informe o telefone com DDD, como (11) 98765-4321.' },
+        { campo: 'instrumentos', mensagem: 'Informe no máximo 10 instrumentos.' },
+      ],
     });
     renderizar('/usuarios?usuario=novo');
     await screen.findByText('Luiz');
     fireEvent.click(screen.getByRole('button', { name: 'Criar acesso' }));
     expect(await screen.findByText('A senha precisa ter pelo menos 6 caracteres.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Telefone (opcional)')).toHaveAccessibleDescription('Informe o telefone com DDD, como (11) 98765-4321.');
+    expect(screen.getByLabelText('Instrumentos que ensina')).toHaveAccessibleDescription('Informe no máximo 10 instrumentos.');
   });
 
   it('link para alguém que não existe fecha o painel', async () => {
@@ -238,6 +348,31 @@ describe('UsuariosPage', () => {
     });
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/usuarios/2/desativar'));
     expect(await screen.findByRole('status')).toHaveTextContent('Acesso de Luiz desativado.');
+  });
+
+  it('professor desativado com aulas marcadas: o aviso diz quantas e como trocar o professor', async () => {
+    api.patch.mockResolvedValue({ id: 2, ativo: false, aulasFuturas: 12 });
+    renderizar('/usuarios?usuario=2');
+    fireEvent.click(await screen.findByRole('button', { name: 'Desativar acesso' }));
+    await responderConfirmacao('Desativar');
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Acesso de Luiz desativado. 12 aulas marcadas continuam com Luiz: na Agenda, abra a aula e use "Trocar professor".',
+    );
+  });
+
+  it('na edição, com celular cadastrado, há o atalho para o WhatsApp da pessoa', async () => {
+    api.get.mockImplementation(async (caminho) =>
+      caminho.startsWith('/horarios')
+        ? HORARIOS_LUIZ
+        : USUARIOS.map((u) => (u.id === 3 ? { ...u, telefone: '(47) 99999-0005' } : u)),
+    );
+    const { unmount } = renderizar('/usuarios?usuario=3');
+    const link = await screen.findByRole('link', { name: 'WhatsApp' });
+    expect(link).toHaveAttribute('href', 'https://wa.me/5547999990005?text=Ol%C3%A1%2C%20Mary!%20');
+    unmount();
+    renderizar('/usuarios?usuario=2'); // o Luiz não tem telefone: sem o atalho
+    expect(await screen.findByLabelText('Nome')).toHaveValue('Luiz');
+    expect(screen.queryAllByRole('link', { name: 'WhatsApp' })).toHaveLength(0);
   });
 
   it('acesso desativado aparece no fim da lista, apagado, e pode ser reativado', async () => {

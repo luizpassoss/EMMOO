@@ -241,6 +241,15 @@ export function createPrismaRepositories(prisma = new PrismaClient()) {
         findById: (id) => prisma.horarioDisponivel.findFirst({ where: daEscola({ id }) }),
         create: (dados) => prisma.horarioDisponivel.create({ data: { ...dados, escolaId } }),
         remove: (id) => remover('horarioDisponivel', id),
+        // Troca da grade numa transação: ou a grade nova entra inteira, ou a antiga fica como estava.
+        substituir: async (professorId, { remover: ids, criar }) => {
+          await prisma.$transaction([
+            prisma.horarioDisponivel.deleteMany({ where: daEscola({ professorId, id: { in: ids } }) }),
+            prisma.horarioDisponivel.createMany({
+              data: criar.map((horario) => ({ ...horario, professorId, escolaId, disponivel: true })),
+            }),
+          ]);
+        },
       },
       aulas: {
         list: async ({ inicio, fim, professorId, alunoId, alunoIds } = {}) => {

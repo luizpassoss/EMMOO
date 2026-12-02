@@ -72,12 +72,16 @@ describe('API EMMOO — RF06 a RF15', () => {
       registrar: false,
       cancelar: false,
       remarcar: false,
+      trocarProfessor: false,
       avisarFalta: true,
       solicitarReposicao: false,
     });
     assert.ok(daMary.body.horasAteAAula >= 24);
     const daCoordenacao = await chamar('GET', `/aulas/${aulaDaAna.id}`, { token: coordenacao });
-    assert.deepEqual([daCoordenacao.body.acoes.cancelar, daCoordenacao.body.acoes.remarcar], [true, true]);
+    assert.deepEqual(
+      [daCoordenacao.body.acoes.cancelar, daCoordenacao.body.acoes.remarcar, daCoordenacao.body.acoes.trocarProfessor],
+      [true, true, true],
+    );
     assert.equal((await chamar('GET', '/aulas/9999', { token: coordenacao })).status, 404);
   });
 
@@ -259,5 +263,100 @@ describe('API EMMOO — RF06 a RF15', () => {
     });
     assert.deepEqual([mais.status, mais.body.criados, mais.body.ignorados], [201, 2, 2]); // terça já existia
     assert.equal((await chamar('POST', '/horarios/grade', { token: responsavel, corpo: {} })).status, 403);
+  });
+
+  it('professor com telefone, instrumentos e horários diferentes no sábado; a coordenação troca a grade inteira', async () => {
+    const criado = await chamar('POST', '/usuarios', {
+      token: coordenacao,
+      corpo: {
+        papel: 'professor',
+        nome: 'Sara',
+        email: 'sara@emmoo.com.br',
+        senha: 'segredo1',
+        telefone: '(47) 99999-0003',
+        instrumentos: ['Piano', 'Teclado'],
+        horarios: {
+          faixas: [
+            { dias: [1, 2, 3, 4, 5], inicio: '14:00', fim: '18:00', duracaoMin: 60 },
+            { dias: [6], inicio: '08:00', fim: '12:00', duracaoMin: 60 },
+          ],
+        },
+      },
+    });
+    assert.deepEqual([criado.status, criado.body.horariosCriados], [201, 24]);
+    const { body: professores } = await chamar('GET', '/usuarios?papel=professor', { token: coordenacao });
+    const sara = professores.find((professor) => professor.id === criado.body.id);
+    assert.deepEqual([sara.telefone, sara.instrumentos], ['(47) 99999-0003', ['Piano', 'Teclado']]);
+
+    const troca = await chamar('POST', '/horarios/grade', {
+      token: coordenacao,
+      corpo: { professorId: sara.id, substituir: true, faixas: [{ dias: [6], inicio: '08:00', fim: '12:00', duracaoMin: 60 }] },
+    });
+    assert.deepEqual([troca.status, troca.body.criados, troca.body.removidos, troca.body.mantidos], [201, 0, 20, 4]);
+    const cruzam = await chamar('POST', '/horarios/grade', {
+      token: coordenacao,
+      corpo: {
+        professorId: sara.id,
+        faixas: [
+          { dias: [6], inicio: '08:00', fim: '12:00' },
+          { dias: [6], inicio: '11:00', fim: '13:00' },
+        ],
+      },
+    });
+    assert.deepEqual([cruzam.status, cruzam.body.error.details[0].campo], [400, 'faixas.1.inicio']);
+  });
+});
+
+describe('API EMMOO — troca de professor e "Minha conta"', () => {
+  let coordenacao;
+  let professor;
+  let responsavel;
+  before(async () => {
+    coordenacao = await logar('admin', 'admin');
+    professor = await logar('luiz', 'Luiz123');
+    responsavel = await logar('mary@emmoo.com.br', 'emmoo123');
+  });
+
+  it('PATCH /aulas/:id/professor — a coordenação passa a aula semanal para outro professor', async () => {
+    const nova = await chamar('POST', '/usuarios', {
+      token: coordenacao,
+      corpo: { papel: 'professor', nome: 'Vera', email: 'vera@emmoo.com.br', senha: 'segredo1' },
+    });
+    const { body: daMary } = await chamar('GET', `/aulas?inicio=${dia(2)}&fim=${dia(20)}`, { token: responsavel });
+    const aula = daMary.find((item) => item.status === 'agendada');
+    const { body: detalhe } = await chamar('GET', `/aulas/${aula.id}`, { token: coordenacao });
+    assert.equal(detalhe.acoes.trocarProfessor, true);
+    assert.ok(detalhe.aulasDaSerie >= 1);
+
+    const proibido = await chamar('PATCH', `/aulas/${aula.id}/professor`, { token: professor, corpo: { professorId: nova.body.id } });
+    assert.equal(proibido.status, 403);
+    const troca = await chamar('PATCH', `/aulas/${aula.id}/professor`, {
+      token: coordenacao,
+      corpo: { professorId: nova.body.id, serie: true },
+    });
+    assert.equal(troca.status, 200);
+    assert.equal(troca.body.aulas.length, detalhe.aulasDaSerie);
+    assert.ok(troca.body.aulas.every((item) => item.professor.nome === 'Vera'));
+    assert.match(troca.body.mensagem, /(passou|passaram) para Vera\.$/);
+
+    // Desativar a Vera: ela tem essas aulas marcadas, e a resposta diz quantas.
+    const desativada = await chamar('PATCH', `/usuarios/${nova.body.id}/desativar`, { token: coordenacao });
+    assert.deepEqual([desativada.status, desativada.body.aulasFuturas], [200, detalhe.aulasDaSerie]);
+  });
+
+  it('PUT /auth/perfil — cada um corrige o próprio nome, e-mail e telefone', async () => {
+    const semSenha = await chamar('PUT', '/auth/perfil', {
+      token: responsavel,
+      corpo: { nome: 'Mary', email: 'mary.silva@emmoo.com.br', telefone: '(47) 99999-0007' },
+    });
+    assert.deepEqual([semSenha.status, semSenha.body.error.details[0].campo], [400, 'senhaAtual']);
+    const certo = await chamar('PUT', '/auth/perfil', {
+      token: responsavel,
+      corpo: { nome: 'Mary', email: 'mary.silva@emmoo.com.br', telefone: '(47) 99999-0007', senhaAtual: 'emmoo123' },
+    });
+    assert.equal(certo.status, 200);
+    assert.deepEqual([certo.body.email, certo.body.telefone, certo.body.escola.codigo], ['mary.silva@emmoo.com.br', '(47) 99999-0007', 'emmoo']);
+    assert.equal((await chamar('GET', '/auth/me', { token: responsavel })).body.email, 'mary.silva@emmoo.com.br');
+    assert.equal((await chamar('PUT', '/auth/perfil', { corpo: { nome: 'X' } })).status, 401);
   });
 });

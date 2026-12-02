@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
+import LinkWhatsApp from '../components/LinkWhatsApp.jsx';
 import AulaPainel from '../components/AulaPainel.jsx';
 import { Aviso, CabecalhoPagina, Carregando, Indicador, useAviso, usePainel, Vazio } from '../components/Estrutura.jsx';
 import Icone from '../components/Icone.jsx';
@@ -138,17 +139,28 @@ export default function HistoricoAlunoPage() {
       </div>
 
       {aluno.contato && (
-        <p className="informacao">
-          {/* No celular, tocar no telefone liga e no e-mail abre a mensagem. */}
-          Contato:{' '}
-          {linkDoContato(aluno.contato) ? (
-            <a className="botao-link" href={linkDoContato(aluno.contato)}>
-              {aluno.contato}
-            </a>
-          ) : (
-            aluno.contato
-          )}
-        </p>
+        <div className="contato-familia">
+          <p className="informacao">
+            {/* No celular, tocar no telefone liga e no e-mail abre a mensagem. */}
+            Contato:{' '}
+            {linkDoContato(aluno.contato) ? (
+              <a className="botao-link" href={linkDoContato(aluno.contato)}>
+                {aluno.contato}
+              </a>
+            ) : (
+              aluno.contato
+            )}
+          </p>
+          {/* A escola fala com a família pelo WhatsApp (o professor também vê o aluno). */}
+          <LinkWhatsApp
+            contato={aluno.contato}
+            mensagem={
+              usuario?.escola?.nome
+                ? `Olá! Aqui é da ${usuario.escola.nome}, sobre ${aluno.nome}: `
+                : `Olá! Sobre ${aluno.nome}: `
+            }
+          />
+        </div>
       )}
 
       <article className="card">

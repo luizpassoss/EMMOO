@@ -69,10 +69,22 @@ describe('AuthService (RF01) — login por escola', () => {
     const { token, usuario } = await criar().login({ escola: ' EMMOO ', login: '  Admin ', senha: 'admin' });
     assert.equal(token, `token:${usuario.id}:coordenacao:${escola.id}`);
     assert.equal(usuario.nome, 'Lucimara');
-    assert.deepEqual(Object.keys(usuario).sort(), ['ativo', 'email', 'escola', 'id', 'login', 'nome', 'papel']);
+    assert.deepEqual(Object.keys(usuario).sort(), [
+      'ativo',
+      'email',
+      'escola',
+      'id',
+      'instrumentos',
+      'login',
+      'nome',
+      'papel',
+      'telefone',
+    ]);
     assert.equal(usuario.ativo, true);
+    assert.deepEqual([usuario.telefone, usuario.instrumentos], [null, []]);
     assert.deepEqual(usuario.escola, { id: escola.id, nome: 'Escola de Música EMMOO', codigo: 'emmoo' });
-    assert.equal((await criar().login({ escola: 'emmoo', login: 'luiz', senha: 'Luiz123' })).usuario.papel, 'professor');
+    const professor = (await criar().login({ escola: 'emmoo', login: 'luiz', senha: 'Luiz123' })).usuario;
+    assert.deepEqual([professor.papel, professor.instrumentos], ['professor', ['Violão', 'Violino']]);
   });
   it('entra também com o e-mail (campo "login" ou o antigo "email")', async () => {
     const porLogin = await criar().login({ escola: 'emmoo', login: 'LUCIMARA@emmoo.com.br', senha: 'admin' });

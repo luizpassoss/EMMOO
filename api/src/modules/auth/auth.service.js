@@ -10,7 +10,7 @@ import {
 } from '../../shared/errors.js';
 import { semBarrasNoFim } from '../../shared/texto.js';
 import { assertValid } from '../../shared/validation.js';
-import { SENHA_MINIMA } from '../usuarios/usuario.validator.js';
+import { instrumentosDoTexto, SENHA_MINIMA, validarDadosPessoais } from '../usuarios/usuario.validator.js';
 
 /** Remove dados sensíveis (hash da senha) antes de devolver o usuário; com a escola, inclui nome e código dela. */
 export function toUsuarioPublico(usuario, escola) {
@@ -21,6 +21,8 @@ export function toUsuarioPublico(usuario, escola) {
     login: usuario.login ?? null,
     papel: usuario.papel,
     ativo: usuario.ativo !== false,
+    telefone: usuario.telefone ?? null,
+    instrumentos: usuario.papel === 'professor' ? instrumentosDoTexto(usuario.instrumentos) : [],
   };
   return escola ? { ...publico, escola: { id: escola.id, nome: escola.nome, codigo: escola.codigo } } : publico;
 }
@@ -230,6 +232,34 @@ export function createAuthService({
       }
       limite.senhaAtualPorUsuario.limpar(chave);
       return emitirSessao(await gravarSenha(usuario, escola.id, input.novaSenha), escola);
+    },
+
+    /**
+     * "Minha conta": a pessoa corrige o próprio nome, e-mail e telefone. Trocar o e-mail — com ele se entra e se
+     * recupera a senha — pede a senha atual, com o mesmo limite de tentativas da troca de senha. E-mail de outra
+     * pessoa da escola → 409. Devolve o usuário (com a escola), para a tela atualizar a sessão.
+     */
+    async atualizarPerfil({ id, escolaId }, input = {}) {
+      const escola = await escolas.findById(escolaId);
+      const repositorios = escola ? paraEscola(escola.id) : null;
+      const usuario = repositorios ? await repositorios.usuarios.findById(id) : null;
+      if (!usuario) throw new NotFoundError('Usuário não encontrado.');
+      const { erros, dados } = validarDadosPessoais(input);
+      assertValid(erros);
+      if (dados.email !== usuario.email) {
+        const senhaAtual = typeof input.senhaAtual === 'string' ? input.senhaAtual : '';
+        if (!senhaAtual) {
+          throw new ValidationError([{ campo: 'senhaAtual', mensagem: 'Para trocar o e-mail, informe a sua senha.' }]);
+        }
+        const chave = `${escola.id}|${usuario.id}`;
+        garantirLiberado([limite.senhaAtualPorUsuario, chave]);
+        if (!(await passwordHasher.compare(senhaAtual, usuario.senhaHash))) {
+          registrar([limite.senhaAtualPorUsuario, chave]);
+          throw new ValidationError([{ campo: 'senhaAtual', mensagem: 'A senha não confere.' }]);
+        }
+        limite.senhaAtualPorUsuario.limpar(chave);
+      }
+      return toUsuarioPublico(await repositorios.usuarios.update(usuario.id, dados), escola);
     },
 
     /**

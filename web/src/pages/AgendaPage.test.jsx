@@ -456,6 +456,40 @@ describe('AgendaPage — coordenação', () => {
     expect(within(filtro).getAllByRole('option')).toHaveLength(3);
   });
 
+  it('quem ensina o instrumento do aluno vem primeiro; sendo só um, já vem escolhido', async () => {
+    simularRotas({
+      '/aulas': [],
+      '/feriados': [],
+      '/alunos': [
+        { id: 2, nome: 'Pedro Henrique', instrumento: 'violao', planoId: 2 },
+        { id: 3, nome: 'Clara', instrumento: 'Bateria', planoId: 2 },
+      ],
+      '/usuarios': [
+        { id: 2, nome: 'Luiz', instrumentos: ['Violão', 'Violino'] },
+        { id: 5, nome: 'Rui', instrumentos: ['Piano'] },
+        { id: 6, nome: 'Sara', instrumentos: [] },
+      ],
+      '/planos': [],
+      '/horarios': [],
+    });
+    renderizar('coordenacao');
+    await abrirAgendamento();
+    const [professor] = screen.getAllByLabelText('Professor(a)');
+    expect(within(professor).queryAllByRole('group')).toHaveLength(0); // sem aluno, a lista de sempre
+
+    fireEvent.change(screen.getByLabelText('Aluno'), { target: { value: '2' } }); // violão, escrito sem acento
+    expect(professor).toHaveValue('2');
+    const [ensinam, outros] = within(professor).getAllByRole('group');
+    expect(ensinam).toHaveAttribute('label', 'Ensinam violao');
+    expect(within(ensinam).getAllByRole('option').map((opcao) => opcao.textContent)).toEqual(['Luiz']);
+    expect(within(outros).getAllByRole('option').map((opcao) => opcao.textContent)).toEqual(['Rui', 'Sara']);
+
+    // Professor já escolhido não muda ao trocar o aluno; ninguém ensina bateria: a lista de sempre.
+    fireEvent.change(screen.getByLabelText('Aluno'), { target: { value: '3' } });
+    expect(professor).toHaveValue('2');
+    expect(within(professor).queryAllByRole('group')).toHaveLength(0);
+  });
+
   it('mostra o conflito de agenda junto ao campo hora', async () => {
     api.post.mockRejectedValue({
       message: 'Conflito de agenda.',
@@ -521,6 +555,59 @@ describe('AgendaPage — professor e responsável', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remover Segunda 14:00' }));
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/horarios/1'));
+  });
+
+  it('professor altera a própria grade em períodos: abre com o que tem e, ao salvar, a grade nova substitui a atual', async () => {
+    api.post.mockResolvedValue({
+      criados: 4,
+      removidos: 0,
+      mantidos: 1,
+      aulasForaDaGrade: 1,
+      horarios: [
+        { id: 1, diaSemana: 1, horaInicio: '14:00', duracaoMin: 45 },
+        ...['08:00', '09:00', '10:00', '11:00'].map((horaInicio, i) => ({ id: 10 + i, diaSemana: 6, horaInicio, duracaoMin: 60 })),
+      ],
+    });
+    renderizar('professor');
+    fireEvent.click(await screen.findByRole('button', { name: /Horários de atendimento.*1 horário/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Alterar em períodos' }));
+    // A grade abre com o horário que ele tem (segunda, 14:00, 45 min) e ganha o sábado de manhã.
+    expect(screen.getByRole('checkbox', { name: 'Segunda' })).toBeChecked();
+    expect(screen.getByLabelText('Até')).toHaveValue('14:45');
+    fireEvent.click(screen.getByRole('button', { name: 'Adicionar período' }));
+    const sabado = screen.getByRole('group', { name: 'Período 2' });
+    fireEvent.change(within(sabado).getByLabelText('Cada aula'), { target: { value: '60' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar horários' }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/horarios/grade', {
+        substituir: true, // sem professorId: a API usa o professor logado
+        faixas: [
+          { dias: [1], inicio: '14:00', fim: '14:45', duracaoMin: 45 },
+          { dias: [6], inicio: '08:00', fim: '12:00', duracaoMin: 60 },
+        ],
+      }),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Horários de atendimento: 5 horários por semana. 1 aula já marcada ficou fora deles e continua na agenda.',
+    );
+    expect(screen.getByRole('button', { name: 'Remover Sábado 08:00' })).toBeInTheDocument(); // a lista já é a nova
+    expect(screen.queryByRole('button', { name: 'Salvar horários' })).not.toBeInTheDocument();
+  });
+
+  it('erro da grade nova aparece no período; "Voltar" volta à lista sem mudar nada', async () => {
+    api.post.mockRejectedValue({
+      status: 400,
+      message: 'Dados inválidos.',
+      details: [{ campo: 'faixas.0.fim', mensagem: 'O término precisa ser depois do início.' }],
+    });
+    renderizar('professor');
+    fireEvent.click(await screen.findByRole('button', { name: /Horários de atendimento.*1 horário/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Alterar em períodos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar horários' }));
+    expect(await screen.findByText('O término precisa ser depois do início.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Até')).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(screen.getByRole('button', { name: 'Remover Segunda 14:00' })).toBeInTheDocument();
   });
 
   it('mostra erro de validação ao adicionar horário', async () => {

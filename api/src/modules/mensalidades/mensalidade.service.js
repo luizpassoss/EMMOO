@@ -107,6 +107,8 @@ export function createMensalidadeService({
         ...(comMotivos && {
           ajusteMotivo: mensalidade.ajusteMotivo ?? null,
           cancelamentoMotivo: mensalidade.cancelamentoMotivo ?? null,
+          // Para a coordenação lembrar a família (WhatsApp): o telefone do responsável ou o contato do aluno.
+          contatoDaFamilia: responsavel?.telefone || aluno?.contato || null,
         }),
         aluno: aluno ? { id: aluno.id, nome: aluno.nome, instrumento: aluno.instrumento } : null,
         plano: plano ? { id: plano.id, nome: plano.nome } : null,

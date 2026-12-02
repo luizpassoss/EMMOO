@@ -1,38 +1,45 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/index.js';
-import { horaFim, NOMES_DIAS } from '../utils/datas.js';
-import { mapearErros } from '../utils/erros.js';
 import { plural } from '../utils/format.js';
 import { Carregando } from './Estrutura.jsx';
-import GradeDeHorarios, { errosDaGrade, GRADE_PADRAO, gradeParaApi } from './GradeDeHorarios.jsx';
+import GradeDeHorarios, { gradeDosHorarios, horasDaFaixa, nomeDosDias, novaGrade } from './GradeDeHorarios.jsx';
 
-const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0];
-
-/** { dias: "Seg, Ter e Qua", detalhe: "das 14:00 às 17:45 · 15 horários por semana" }. */
-function resumir(horarios) {
-  const dias = ORDEM_DIAS.filter((dia) => horarios.some((horario) => horario.diaSemana === dia)).map((dia) =>
-    NOMES_DIAS[dia].slice(0, 3),
+/** Os horários que o professor tem, um período por linha: "Seg a Sex · 14:00–18:00 · 5 aulas de 45 min por dia". */
+export function ResumoDaGrade({ horarios }) {
+  const { faixas } = gradeDosHorarios(horarios);
+  return (
+    <div className="resumo-horarios">
+      <ul className="resumo-grade">
+        {faixas.map((faixa) => {
+          const aulas = horasDaFaixa(faixa).length;
+          return (
+            <li key={`${faixa.inicio}-${faixa.fim}-${faixa.duracaoMin}`}>
+              <strong>{nomeDosDias(faixa.dias)}</strong>
+              <span>
+                {faixa.inicio}–{faixa.fim}
+              </span>
+              <small>
+                {plural(aulas, 'aula', 'aulas')} de {faixa.duracaoMin} min{faixa.dias.length > 1 ? ' por dia' : ''}
+              </small>
+            </li>
+          );
+        })}
+      </ul>
+      <small>{plural(horarios.length, 'horário', 'horários')} de atendimento por semana</small>
+    </div>
   );
-  const inicio = horarios.map((horario) => horario.horaInicio).sort()[0];
-  const fim = horarios.map((horario) => horaFim(horario.horaInicio, horario.duracaoMin)).sort().at(-1);
-  return {
-    dias: dias.length <= 1 ? dias.join('') : `${dias.slice(0, -1).join(', ')} e ${dias.at(-1)}`,
-    detalhe: `das ${inicio} às ${fim} · ${plural(horarios.length, 'horário', 'horários')} por semana`,
-  };
 }
 
 /**
- * RF04 — horários de atendimento de um professor, na edição do acesso dele: o resumo do que existe e a grade
- * para gerar mais de uma vez (sem duplicar o que já existe). Ajustes horário a horário ficam na Agenda.
+ * RF04 — horários de atendimento de um professor, na edição do acesso dele: o resumo do que existe e, em
+ * "Alterar horários", a grade em períodos já preenchida com o que ele tem. A grade nova substitui a atual quando a
+ * coordenação salva o formulário (`grade` e `onChange` vêm da página). Ajustes horário a horário ficam na Agenda.
+ * `onEditar(grade, base)`: abre a edição; `base` é a grade atual (null se o professor não tem horários).
  */
-export default function HorariosDoProfessor({ professor, onAviso }) {
+export default function HorariosDoProfessor({ professor, grade, onEditar, onChange, onCancelar, erros }) {
   const [horarios, setHorarios] = useState(null);
   const [erro, setErro] = useState('');
-  const [aberta, setAberta] = useState(false);
-  const [grade, setGrade] = useState(GRADE_PADRAO);
-  const [erros, setErros] = useState({});
-  const [salvando, setSalvando] = useState(false);
 
   const carregar = useCallback(async () => {
     try {
@@ -44,29 +51,55 @@ export default function HorariosDoProfessor({ professor, onAviso }) {
   }, [professor.id]);
 
   useEffect(() => {
-    carregar();
+    void carregar();
   }, [carregar]);
 
-  async function adicionar() {
-    setSalvando(true);
-    setErros({});
-    try {
-      const { criados, ignorados } = await api.post('/horarios/grade', { professorId: professor.id, ...gradeParaApi(grade) });
-      await carregar();
-      setAberta(false);
-      setGrade(GRADE_PADRAO);
-      const jaExistiam = ignorados > 0 ? ` ${plural(ignorados, 'já existia', 'já existiam')}.` : '';
-      onAviso?.(
-        criados > 0
-          ? `${plural(criados, 'horário de atendimento adicionado', 'horários de atendimento adicionados')} para ${professor.nome}.${jaExistiam}`
-          : `${professor.nome} já tinha todos esses horários.`,
-      );
-    } catch (e) {
-      const mapeados = mapearErros(e);
-      setErros(Object.keys(errosDaGrade(mapeados)).length ? errosDaGrade(mapeados) : mapeados);
-    } finally {
-      setSalvando(false);
+  function editar() {
+    if (horarios.length === 0) {
+      onEditar(novaGrade(), null);
+      return;
     }
+    const atual = gradeDosHorarios(horarios);
+    onEditar(atual, atual);
+  }
+
+  let conteudo;
+  if (grade) {
+    conteudo = (
+      <>
+        <GradeDeHorarios valor={grade} onChange={onChange} erros={erros} />
+        <p className="dica-campo">
+          Os horários passam a valer quando você salvar. As aulas já marcadas continuam na agenda.
+        </p>
+        <div className="botoes">
+          <button type="button" className="botao botao-fantasma botao-compacto" onClick={onCancelar}>
+            {horarios?.length ? 'Manter os horários atuais' : 'Deixar para depois'}
+          </button>
+        </div>
+      </>
+    );
+  } else if (!horarios) {
+    conteudo = !erro && <Carregando linhas={1} />;
+  } else {
+    conteudo = (
+      <>
+        {horarios.length === 0 ? (
+          <p className="informacao">{professor.nome} ainda não tem horários de atendimento.</p>
+        ) : (
+          <ResumoDaGrade horarios={horarios} />
+        )}
+        <div className="botoes">
+          <button type="button" className="botao botao-secundario botao-compacto" onClick={editar}>
+            {horarios.length === 0 ? 'Definir horários de atendimento' : 'Alterar horários'}
+          </button>
+          {horarios.length > 0 && (
+            <Link to={`/agenda?professor=${professor.id}`} className="botao botao-secundario botao-compacto">
+              Ajustar na Agenda
+            </Link>
+          )}
+        </div>
+      </>
+    );
   }
 
   return (
@@ -77,50 +110,7 @@ export default function HorariosDoProfessor({ professor, onAviso }) {
           {erro}
         </p>
       )}
-      {!horarios ? (
-        !erro && <Carregando linhas={1} />
-      ) : horarios.length === 0 ? (
-        <p className="informacao">
-          {professor.nome} ainda não tem horários de atendimento.
-        </p>
-      ) : (
-        <p className="resumo-horarios">
-          <strong>{resumir(horarios).dias}</strong>
-          <small>{resumir(horarios).detalhe}</small>
-        </p>
-      )}
-
-      {aberta ? (
-        <>
-          <GradeDeHorarios valor={grade} onChange={setGrade} erros={erros} />
-          {erros.geral && (
-            <p className="alerta" role="alert">
-              {erros.geral}
-            </p>
-          )}
-          <div className="botoes">
-            <button type="button" className="botao botao-secundario" disabled={salvando} onClick={adicionar}>
-              {salvando ? 'Adicionando…' : 'Adicionar estes horários'}
-            </button>
-            <button type="button" className="botao botao-fantasma" onClick={() => setAberta(false)}>
-              Agora não
-            </button>
-          </div>
-        </>
-      ) : (
-        horarios && (
-          <div className="botoes">
-            <button type="button" className="botao botao-secundario botao-compacto" onClick={() => setAberta(true)}>
-              {horarios.length === 0 ? 'Definir horários de atendimento' : 'Adicionar mais horários'}
-            </button>
-            {horarios.length > 0 && (
-              <Link to={`/agenda?professor=${professor.id}`} className="botao botao-secundario botao-compacto">
-                Ajustar na Agenda
-              </Link>
-            )}
-          </div>
-        )
-      )}
+      {conteudo}
     </section>
   );
 }

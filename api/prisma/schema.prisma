@@ -128,6 +128,9 @@ model Usuario {
   login        String?  @db.VarChar(40) // usuário para entrar sem o e-mail (ex.: "admin"); opcional
   senhaHash    String   @map("senha_hash") @db.VarChar(100)
   papel        Papel
+  telefone     String?  @db.VarChar(20) // opcional, com DDD
+  /// Professor: instrumentos que ensina, separados por vírgula ("Piano, Violão"); vazio nos outros perfis.
+  instrumentos String   @default("") @db.VarChar(500)
   ativo        Boolean  @default(true) // desativado: não entra mais e a sessão aberta é encerrada
   // Sobe a cada desativação, troca de perfil ou senha redefinida pela coordenação: tokens antigos deixam de valer.
   versaoSessao Int      @default(0) @map("versao_sessao")

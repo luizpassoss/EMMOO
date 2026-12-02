@@ -65,6 +65,28 @@ describe('UsuarioService', () => {
     assert.equal(mesmoPerfil.nome, 'Lucimara M.');
   });
 
+  it('professor com telefone e instrumentos; a edição sem esses campos mantém os que existem', async () => {
+    const criado = await criar().criar({ ...nova, telefone: '(47) 99999-0001', instrumentos: ['Piano', 'Teclado'] });
+    assert.deepEqual([criado.telefone, criado.instrumentos], ['(47) 99999-0001', ['Piano', 'Teclado']]);
+    assert.equal((await repos.usuarios.findById(criado.id)).instrumentos, 'Piano, Teclado'); // um texto no banco
+
+    const soNome = await criar().atualizar(criado.id, { ...nova, nome: 'Bia S.' }, COORDENACAO);
+    assert.deepEqual([soNome.telefone, soNome.instrumentos], ['(47) 99999-0001', ['Piano', 'Teclado']]);
+    // Deixou de ser professor: os instrumentos saem; o telefone fica.
+    const responsavel = await criar().atualizar(criado.id, { ...nova, papel: 'responsavel' }, COORDENACAO);
+    assert.deepEqual([responsavel.telefone, responsavel.instrumentos], ['(47) 99999-0001', []]);
+    assert.equal((await repos.usuarios.findById(criado.id)).instrumentos, '');
+
+    // Telefone em branco apaga o telefone.
+    const semTelefone = await criar().atualizar(criado.id, { ...nova, telefone: '', instrumentos: ['Canto'] }, COORDENACAO);
+    assert.deepEqual([semTelefone.telefone, semTelefone.instrumentos], [null, ['Canto']]);
+
+    await assert.rejects(criar().criar({ ...nova, email: 'c@d.com', login: null, telefone: '123' }), (erro) => {
+      assert.deepEqual(erro.details.map((d) => d.campo), ['telefone']);
+      return true;
+    });
+  });
+
   it('desativa o acesso encerrando a sessão; reativa depois', async () => {
     const desativado = await criar().desativar(String(carla.id), COORDENACAO);
     assert.equal(desativado.ativo, false);
@@ -76,6 +98,22 @@ describe('UsuarioService', () => {
     assert.equal(reativado.ativo, true);
     await assert.rejects(criar().reativar(carla.id), { message: 'Este acesso já está ativo.' });
     await assert.rejects(criar().desativar(999, COORDENACAO), NotFoundError);
+  });
+
+  it('desativar professor conta as aulas marcadas daqui para a frente (elas ficam na agenda)', async () => {
+    const comAulas = createUsuarioService({
+      usuarios: repos.usuarios,
+      passwordHasher: hasherFake,
+      aulas: repos.aulas,
+      hoje: () => '2026-10-07',
+      agora: () => '16:00', // a aula do Pedro de hoje, às 15:30, já começou
+    });
+    // Luiz: 7 segundas da Ana (de 12/10 em diante) e 7 quartas do Pedro (de 14/10 em diante).
+    const luiz = await comAulas.desativar(2, COORDENACAO);
+    assert.deepEqual([luiz.ativo, luiz.aulasFuturas], [false, 14]);
+    assert.equal((await repos.aulas.list({ professorId: 2 })).filter((aula) => aula.status === 'agendada').length, 16);
+    assert.equal((await comAulas.desativar(carla.id, COORDENACAO)).aulasFuturas, 0);
+    assert.equal('aulasFuturas' in (await comAulas.desativar(3, COORDENACAO)), false); // responsável não dá aula
   });
 
   it('ninguém desativa o próprio acesso', async () => {
@@ -377,6 +415,67 @@ describe('AulaService (RF05, RN08–RN10)', () => {
       usuarios: repos.usuarios,
     });
     await assert.rejects(semRelogio.agendar({ ...agendamento, data: '2000-01-03' }), ValidationError);
+  });
+
+  it('troca o professor de uma aula só: data, horário e aluno ficam; as outras aulas não mudam', async () => {
+    const { aulas, mensagem } = await criar().trocarProfessor('1', { professorId: carla.id });
+    assert.equal(mensagem, 'Aula de Ana Beatriz em 05/10/2026 às 14:00 passou para Carla.');
+    assert.deepEqual(aulas.map((aula) => [aula.id, aula.professor.nome, aula.data, aula.hora]), [[1, 'Carla', '2026-10-05', '14:00']]);
+    assert.equal((await repos.aulas.findById(1)).professorId, carla.id);
+    assert.equal((await repos.aulas.findById(2)).professorId, 2);
+  });
+
+  it('troca a aula semanal a partir desta: só as do mesmo dia e horário, agendadas', async () => {
+    await repos.aulas.update(5, { hora: '16:00' }); // remarcada para outro horário: não é mais a mesma aula semanal
+    await repos.aulas.update(6, { status: 'cancelada', motivoCancelamento: 'manual' });
+    const { aulas, mensagem } = await criar().trocarProfessor(2, { professorId: carla.id, serie: true });
+    assert.deepEqual(aulas.map((aula) => aula.id), [2, 3, 4, 7, 8]);
+    assert.equal(mensagem, '5 aulas de Ana Beatriz, a partir de 12/10/2026 às 14:00, passaram para Carla.');
+    const daAna = await repos.aulas.list({ alunoId: 1 });
+    assert.deepEqual(
+      daAna.map((aula) => aula.professorId === carla.id),
+      [false, true, true, true, false, false, true, true], // a 1ª (anterior), a remarcada e a cancelada ficam com o Luiz
+    );
+    assert.equal((await repos.aulas.list({ alunoId: 2 })).every((aula) => aula.professorId === 2), true); // o Pedro não muda
+  });
+
+  it('o novo professor precisa estar livre em todas: se uma conflitar, nenhuma muda', async () => {
+    await repos.aulas.createMany([
+      { alunoId: 2, professorId: carla.id, data: '2026-10-19', hora: '14:30', duracaoMin: 45, status: 'agendada' },
+      { alunoId: 2, professorId: carla.id, data: '2026-11-02', hora: '13:30', duracaoMin: 45, status: 'agendada' },
+    ]);
+    await assert.rejects(criar().trocarProfessor(2, { professorId: carla.id, serie: true }), (erro) => {
+      assert.ok(erro instanceof ConflictError);
+      assert.deepEqual(erro.details, [
+        { campo: 'professorId', mensagem: '19/10/2026 às 14:00: Carla já tem aula das 14:30 (45 min). Outra data também conflita.' },
+      ]);
+      return true;
+    });
+    assert.equal((await repos.aulas.list({ alunoId: 1 })).every((aula) => aula.professorId === 2), true);
+    // Só esta aula (12/10) não conflita: passa.
+    assert.equal((await criar().trocarProfessor(2, { professorId: carla.id })).aulas.length, 1);
+  });
+
+  it('troca de professor: valida o professor e só vale para aula agendada que ainda não começou', async () => {
+    const campo = (erro) => {
+      assert.ok(erro instanceof ValidationError, erro.message);
+      return erro.details[0];
+    };
+    await assert.rejects(criar().trocarProfessor(2, {}), (erro) => campo(erro).campo === 'professorId');
+    await assert.rejects(criar().trocarProfessor(2, { professorId: 2 }), (erro) => campo(erro).mensagem === 'Escolha um professor diferente do atual.');
+    await assert.rejects(criar().trocarProfessor(2, { professorId: 1 }), (erro) => campo(erro).mensagem === 'Professor não encontrado.');
+    await assert.rejects(criar().trocarProfessor(2, { professorId: carla.id, serie: 'sim' }), (erro) => campo(erro).campo === 'serie');
+    await repos.usuarios.update(carla.id, { ativo: false });
+    await assert.rejects(
+      criar().trocarProfessor(2, { professorId: carla.id }),
+      (erro) => campo(erro).mensagem === 'Este professor está com o acesso desativado.',
+    );
+    await repos.usuarios.update(carla.id, { ativo: true });
+    const jaComecou = { name: ConflictError.name, message: 'Só aulas agendadas que ainda não começaram podem mudar de professor.' };
+    await assert.rejects(criar({ agora: '14:10' }).trocarProfessor(1, { professorId: carla.id }), jaComecou);
+    await repos.aulas.update(3, { status: 'cancelada', motivoCancelamento: 'manual' });
+    await assert.rejects(criar().trocarProfessor(3, { professorId: carla.id }), jaComecou);
+    await assert.rejects(criar().trocarProfessor(999, { professorId: carla.id }), NotFoundError);
   });
 
   it('mantém a aula na listagem mesmo sem aluno ou professor cadastrados', async () => {

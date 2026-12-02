@@ -256,6 +256,26 @@ describe('repositórios Prisma — toda consulta fica na escola', () => {
     assert.equal(await horarios.remove(5), false);
   });
 
+  it('horários: a troca da grade apaga e cria numa transação só, sempre na escola e do professor', async () => {
+    const transacoes = [];
+    const prisma = criarPrismaFake();
+    prisma.$transaction = (operacoes) => {
+      transacoes.push(operacoes.length);
+      return Promise.all(operacoes);
+    };
+    const { horarios } = daEscola(prisma);
+
+    await horarios.substituir(2, { remover: [7, 8], criar: [{ diaSemana: 6, horaInicio: '08:00', duracaoMin: 60 }] });
+    assert.deepEqual(transacoes, [2]);
+    assert.deepEqual(prisma.chamadas, [
+      ['horarioDisponivel.deleteMany', { where: { professorId: 2, id: { in: [7, 8] }, escolaId: ESCOLA } }],
+      [
+        'horarioDisponivel.createMany',
+        { data: [{ diaSemana: 6, horaInicio: '08:00', duracaoMin: 60, professorId: 2, escolaId: ESCOLA, disponivel: true }] },
+      ],
+    ]);
+  });
+
   it('usuários: busca por e-mail, usuário (login) e id dentro da escola, e normaliza ao criar', async () => {
     const prisma = criarPrismaFake({ 'usuario.create': ({ data }) => ({ id: 1, ...data }) });
     const { usuarios } = daEscola(prisma);

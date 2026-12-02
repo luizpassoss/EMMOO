@@ -101,6 +101,33 @@ export function gerarGradeDeHorarios({ dias, inicio, fim, duracaoMin }) {
   return [...dias].sort((a, b) => a - b).flatMap((diaSemana) => horas.map((horaInicio) => ({ diaSemana, horaInicio, duracaoMin })));
 }
 
+const mesmoHorario = (a, b) => a.diaSemana === b.diaSemana && a.horaInicio === b.horaInicio && a.duracaoMin === b.duracaoMin;
+
+/**
+ * RF04 — trocar a grade do professor pela `nova`: o horário que já existe igual (mesmo dia, hora e duração) fica,
+ * os outros saem, e entra o que falta. As aulas marcadas não dependem dos horários de atendimento: nenhuma muda.
+ */
+export function planejarTrocaDeGrade(existentes, nova) {
+  const manter = existentes.filter((horario) => nova.some((novo) => mesmoHorario(horario, novo)));
+  return {
+    manter,
+    remover: existentes.filter((horario) => !manter.includes(horario)),
+    criar: nova.filter((novo) => !existentes.some((horario) => mesmoHorario(horario, novo))),
+  };
+}
+
+/**
+ * Aulas marcadas (status "agendada") fora dos horários de atendimento: nenhum horário do professor naquele dia da
+ * semana encosta no intervalo da aula. Depois de trocar a grade, são as que a coordenação pode querer remarcar.
+ */
+export function aulasForaDosHorarios(aulas, horarios) {
+  return aulas.filter((aula) => {
+    if (aula.status !== 'agendada') return false;
+    const comoHorario = { diaSemana: diaDaSemana(aula.data), horaInicio: aula.hora, duracaoMin: aula.duracaoMin };
+    return !horarios.some((horario) => horariosSeSobrepoem(comoHorario, horario));
+  });
+}
+
 /**
  * RF05 — horários livres de um professor entre duas datas (inclusive):
  * cada horário disponível gera uma vaga no seu dia da semana, exceto quando já há aula no intervalo.

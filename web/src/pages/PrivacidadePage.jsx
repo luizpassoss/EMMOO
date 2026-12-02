@@ -44,10 +44,10 @@ export default function PrivacidadePage() {
             reposições e o registro do conteúdo de cada aula.
           </li>
           <li>
-            <strong>Responsáveis:</strong> nome, e-mail, os alunos de quem cuidam e as mensalidades deles.
+            <strong>Responsáveis:</strong> nome, e-mail, telefone (se informado), os alunos de quem cuidam e as mensalidades deles.
           </li>
           <li>
-            <strong>Equipe:</strong> nome, e-mail, usuário de acesso e horários de atendimento.
+            <strong>Equipe:</strong> nome, e-mail, telefone (se informado), usuário de acesso e, dos professores, os instrumentos que ensinam e os horários de atendimento.
           </li>
           <li>
             <strong>Senhas:</strong> guardadas cifradas (hash) — ninguém, nem a escola, consegue lê-las.

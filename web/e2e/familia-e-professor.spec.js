@@ -30,4 +30,24 @@ test.describe('responsável e professor', () => {
     await page.getByRole('button', { name: 'Próxima semana' }).click();
     await expect(page.getByRole('button', { name: /Ana Beatriz/ }).first()).toBeVisible();
   });
+
+  test('o professor acrescenta um período à própria grade e corrige o telefone em Minha conta', async ({ page }, testInfo) => {
+    await entrar(page, USUARIOS.professor);
+    await page.goto('/agenda');
+    await page.getByRole('button', { name: /Horários de atendimento/ }).click();
+    await page.getByRole('button', { name: 'Alterar em períodos' }).click();
+    // A grade abre com o que ele tem (segunda e quarta à tarde) e ganha um período no fim de semana.
+    await expect(page.getByRole('checkbox', { name: 'Segunda' }).first()).toBeChecked();
+    await page.getByRole('button', { name: 'Adicionar período' }).click();
+    await expect(page.getByRole('group', { name: /^Período \d$/ }).last()).toBeVisible();
+    await page.getByRole('button', { name: 'Salvar horários' }).click();
+    await expect(page.getByRole('status')).toContainText('Horários de atendimento:');
+
+    await page.goto('/perfil');
+    const telefone = page.getByLabel('Telefone (opcional)');
+    await telefone.fill(testInfo.project.name === 'celular' ? '47999990011' : '47999990012');
+    await telefone.blur();
+    await page.getByRole('button', { name: 'Salvar dados' }).click();
+    await expect(page.getByRole('status')).toContainText('Dados atualizados.');
+  });
 });

@@ -59,6 +59,8 @@ CREATE TABLE `usuario` (
     `login` VARCHAR(40) NULL,
     `senha_hash` VARCHAR(100) NOT NULL,
     `papel` ENUM('coordenacao', 'professor', 'responsavel') NOT NULL,
+    `telefone` VARCHAR(20) NULL,
+    `instrumentos` VARCHAR(500) NOT NULL DEFAULT '',
     `ativo` BOOLEAN NOT NULL DEFAULT true,
     `versao_sessao` INTEGER NOT NULL DEFAULT 0,
     `criado_em` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -299,10 +301,10 @@ ALTER TABLE `alerta` ADD CONSTRAINT `alerta_mensalidade_id_fkey` FOREIGN KEY (`m
 INSERT INTO `escola` (`id`, `nome`, `codigo`, `atualizado_em`) VALUES
   (1, 'Escola de Música EMMOO', 'emmoo', NOW(3));
 
-INSERT INTO `usuario` (`id`, `escola_id`, `nome`, `email`, `login`, `senha_hash`, `papel`, `atualizado_em`) VALUES
-  (1, 1, 'Lucimara', 'lucimara@emmoo.com.br', 'admin', '$2a$10$L9M.muleUZxvERQSBqDQxu1bEbW7hIdpD1XdheQhVNoWtAlHfceti', 'coordenacao', NOW(3)),
-  (2, 1, 'Luiz', 'luiz@emmoo.com.br', 'luiz', '$2a$10$MnC6RmpMctl0kMuMX0XFSepbFO5CeJGJ5QIkTkRanLbpVwxvkBZum', 'professor', NOW(3)),
-  (3, 1, 'Mary', 'mary@emmoo.com.br', NULL, '$2a$10$U44EddYXea3G0CDkl9eh1OgmbXnhas6xOFpqk4QwoQuX199Cf2Oqa', 'responsavel', NOW(3));
+INSERT INTO `usuario` (`id`, `escola_id`, `nome`, `email`, `login`, `senha_hash`, `papel`, `instrumentos`, `atualizado_em`) VALUES
+  (1, 1, 'Lucimara', 'lucimara@emmoo.com.br', 'admin', '$2a$10$L9M.muleUZxvERQSBqDQxu1bEbW7hIdpD1XdheQhVNoWtAlHfceti', 'coordenacao', '', NOW(3)),
+  (2, 1, 'Luiz', 'luiz@emmoo.com.br', 'luiz', '$2a$10$MnC6RmpMctl0kMuMX0XFSepbFO5CeJGJ5QIkTkRanLbpVwxvkBZum', 'professor', 'Violão, Violino', NOW(3)),
+  (3, 1, 'Mary', 'mary@emmoo.com.br', NULL, '$2a$10$U44EddYXea3G0CDkl9eh1OgmbXnhas6xOFpqk4QwoQuX199Cf2Oqa', 'responsavel', '', NOW(3));
 
 INSERT INTO `plano` (`id`, `escola_id`, `nome`, `tipo`, `valor`, `freq_semanal`, `duracao_min`, `atualizado_em`) VALUES
   (1, 1, 'Particular · 1 aula por semana', 'particular', 140.00, 1, 45, NOW(3)),

@@ -6,7 +6,7 @@ import Campo from '../components/Campo.jsx';
 import { Aviso, CabecalhoPagina, Carregando, Painel, useAviso, useConfirmacao, usePainel, Vazio } from '../components/Estrutura.jsx';
 import Icone from '../components/Icone.jsx';
 import { mapearErros } from '../utils/erros.js';
-import { foiAlterado, formatarContato, formatarMoeda, formatarMoedaCurta, iniciais, plural } from '../utils/format.js';
+import { foiAlterado, formatarContato, formatarMoeda, formatarMoedaCurta, iniciais, plural, semAcentos } from '../utils/format.js';
 
 const FORM_VAZIO = { nome: '', contato: '', instrumento: '', planoId: '', usuarioRespId: '' };
 const FILTROS = [
@@ -24,13 +24,6 @@ function dadosDoFormulario(aluno) {
     usuarioRespId: aluno.usuarioRespId ? String(aluno.usuarioRespId) : '',
   };
 }
-
-/** Ignora acentos e maiúsculas na busca ("violao" encontra "Violão"). */
-const normalizar = (texto) =>
-  String(texto ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 
 export default function AlunosPage() {
   const { usuario } = useAuth();
@@ -96,11 +89,11 @@ export default function AlunosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só a URL e o carregamento: recarregar a lista não pode apagar o que se digita
   }, [painel, carregando]);
 
-  const termo = normalizar(busca.trim());
+  const termo = semAcentos(busca.trim()); // "violao" encontra "Violão"
   const visiveis = alunos.filter(
     (aluno) =>
       (!filtroStatus || aluno.status === filtroStatus) &&
-      (!termo || normalizar(aluno.nome).includes(termo) || normalizar(aluno.instrumento).includes(termo)),
+      (!termo || semAcentos(aluno.nome).includes(termo) || semAcentos(aluno.instrumento).includes(termo)),
   );
   const contagem = (status) => alunos.filter((aluno) => !status || aluno.status === status).length;
 

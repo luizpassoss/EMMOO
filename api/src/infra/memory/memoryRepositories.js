@@ -153,8 +153,15 @@ export function createMemoryRepositories() {
           return usuariosDaEscola.buscar(id);
         },
         async create(dados) {
-          // Mesmos padrões do banco: todo usuário começa ativo, na versão de sessão 0.
-          const normalizado = normalizarUsuario({ ativo: true, versaoSessao: 0, ...dados, login: dados.login ?? null });
+          // Mesmos padrões do banco: todo usuário começa ativo, na versão de sessão 0, sem telefone nem instrumentos.
+          const normalizado = normalizarUsuario({
+            ativo: true,
+            versaoSessao: 0,
+            telefone: null,
+            instrumentos: '',
+            ...dados,
+            login: dados.login ?? null,
+          });
           await garantirUnico(normalizado);
           return usuariosDaEscola.inserir(normalizado);
         },
@@ -238,6 +245,13 @@ export function createMemoryRepositories() {
         },
         async remove(id) {
           return horariosDaEscola.remover(id);
+        },
+        /** Troca da grade: tira os horários `remover` (só os do professor) e cria os `criar`. */
+        async substituir(professorId, { remover, criar }) {
+          for (const id of remover) {
+            if (horariosDaEscola.buscar(id)?.professorId === professorId) horariosDaEscola.remover(id);
+          }
+          for (const horario of criar) horariosDaEscola.inserir({ ...horario, professorId, disponivel: true });
         },
       },
 

@@ -7,18 +7,42 @@ import {
   porDataEHora,
 } from '../../domain/agenda.js';
 import { avisoNoPrazo, dataNoPrazoDaReposicao, horasAteAAula, prazoDaReposicao } from '../../domain/reposicoes.js';
-import { formatarDataBR, horaAtual, hojeISO } from '../../shared/datas.js';
+import { diaDaSemana, formatarDataBR, horaAtual, hojeISO } from '../../shared/datas.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { assertValid, parseId, parseIdOpcional, validarPeriodo } from '../../shared/validation.js';
 import { DURACAO_PADRAO_MIN } from '../planos/plano.validator.js';
 import { createEnriquecedorDeAulas, resumoDaAula } from './aulaEnriquecida.js';
-import { validarAgendamento, validarDiario, validarPresenca, validarRemarcacao } from './aula.validator.js';
+import { validarAgendamento, validarDiario, validarPresenca, validarRemarcacao, validarTrocaDeProfessor } from './aula.validator.js';
 
 /** "AAAA-MM-DDTHH:MM" → "12/10/2026 às 14:00". */
 const dataHoraBR = (texto) => `${formatarDataBR(texto.slice(0, 10))} às ${texto.slice(11, 16)}`;
 
 function descreverConflito(nova, existente, quem) {
   return `${formatarDataBR(nova.data)} às ${nova.hora}: ${quem} já tem aula das ${existente.hora} (${existente.duracaoMin} min).`;
+}
+
+/** O primeiro conflito descrito e, se houver, quantas outras datas também conflitam. */
+function mensagemDosConflitos(conflitos) {
+  const restantes = conflitos.length - 1;
+  if (restantes === 0) return conflitos[0];
+  return `${conflitos[0]} ${restantes === 1 ? 'Outra data também conflita.' : `Outras ${restantes} datas também conflitam.`}`;
+}
+
+/**
+ * A aula semanal a partir desta: as aulas agendadas do mesmo aluno, com o mesmo professor, no mesmo dia da semana e
+ * horário, desta data em diante e que ainda não começaram (`lista`: as aulas do aluno).
+ */
+function serieDaAula(aula, lista, quando) {
+  const dia = diaDaSemana(aula.data);
+  return lista.filter(
+    (outra) =>
+      outra.professorId === aula.professorId &&
+      outra.status === 'agendada' &&
+      outra.hora === aula.hora &&
+      outra.data >= aula.data &&
+      diaDaSemana(outra.data) === dia &&
+      !jaComecou(outra, quando),
+  );
 }
 
 /**
@@ -128,8 +152,15 @@ export function createAulaService({
       const daEscola = usuario.papel === 'coordenacao' || usuario.papel === 'professor';
       const daFamilia = usuario.papel === 'coordenacao' || usuario.papel === 'responsavel';
       const credito = daFamilia && !reposta ? await reposicoes.creditoDaAula(aula) : null;
+      const podeTrocarProfessor = usuario.papel === 'coordenacao' && aula.status === 'agendada' && !comecou;
+      // A escola (coordenação e professor) fala com a família: o telefone do responsável ou o contato do aluno.
+      const aluno = daEscola ? await alunos.findById(aula.alunoId) : null;
+      const responsavel = aluno?.usuarioRespId ? await usuarios.findById(aluno.usuarioRespId) : null;
       return {
         ...enriquecida,
+        ...(daEscola && { contatoDaFamilia: responsavel?.telefone || aluno?.contato || null }),
+        // Para a troca de professor: quantas aulas tem a aula semanal a partir desta (ela inclusive).
+        ...(podeTrocarProfessor && { aulasDaSerie: serieDaAula(aula, doAluno, quando).length }),
         diario: diario ? { conteudoMinistrado: diario.conteudoMinistrado, planoProxima: diario.planoProxima ?? null } : null,
         avisoFalta: aviso ? { dataSolicitacao: aviso.dataSolicitacao, liberaReposicao: Boolean(aviso.liberaReposicao) } : null,
         // A última remarcação: de quando a aula saiu ("AAAA-MM-DDTHH:MM") e quando isso foi feito.
@@ -154,6 +185,7 @@ export function createAulaService({
           registrar: daEscola && comecou && aula.status !== 'cancelada', // RF08/RF09
           cancelar: daEscola && aula.status === 'agendada' && !comecou,
           remarcar: daEscola && aula.status === 'agendada' && !comecou,
+          trocarProfessor: podeTrocarProfessor,
           avisarFalta: daFamilia && aula.status === 'agendada' && !comecou, // RF06
           solicitarReposicao: Boolean(credito?.permitido), // RF07
         },
@@ -209,12 +241,54 @@ export function createAulaService({
         return doAl ? [descreverConflito(nova, doAl, 'o aluno')] : [];
       });
       if (conflitos.length > 0) {
-        const restantes = conflitos.length - 1;
-        const outras =
-          restantes === 0 ? '' : restantes === 1 ? ' Outra data também conflita.' : ` Outras ${restantes} datas também conflitam.`;
-        throw new ConflictError('Conflito de agenda.', [{ campo: 'hora', mensagem: `${conflitos[0]}${outras}` }]);
+        throw new ConflictError('Conflito de agenda.', [{ campo: 'hora', mensagem: mensagemDosConflitos(conflitos) }]);
       }
       return enriquecer(await aulas.createMany(novas));
+    },
+
+    /**
+     * Troca o professor de uma aula agendada que ainda não começou — com `serie`, também o das próximas aulas do
+     * mesmo horário (a aula semanal). O novo professor precisa ter acesso e estar livre em todas (RN09): se uma
+     * conflitar, nenhuma muda. Data, horário, aluno, presença e diário ficam como estão. Só a coordenação (a rota).
+     */
+    async trocarProfessor(id, input = {}) {
+      const aula = await aulas.findById(parseId(id));
+      if (!aula) throw new NotFoundError('Aula não encontrada.');
+      const { erros, dados } = validarTrocaDeProfessor(input);
+      assertValid(erros);
+      const quando = momento();
+      if (aula.status !== 'agendada' || jaComecou(aula, quando)) {
+        throw new ConflictError('Só aulas agendadas que ainda não começaram podem mudar de professor.');
+      }
+      if (dados.professorId === aula.professorId) {
+        throw new ValidationError([{ campo: 'professorId', mensagem: 'Escolha um professor diferente do atual.' }]);
+      }
+      const aluno = await garantirReferencias({ alunoId: aula.alunoId, professorId: dados.professorId });
+      const novo = await usuarios.findById(dados.professorId);
+
+      const alvo = dados.serie ? serieDaAula(aula, await aulas.list({ alunoId: aula.alunoId, inicio: aula.data }), quando) : [aula];
+      const datas = alvo.map((outra) => outra.data).sort((a, b) => a.localeCompare(b));
+      const doNovo = await aulas.list({ inicio: datas[0], fim: datas.at(-1), professorId: novo.id });
+      const conflitos = alvo.flatMap((outra) => {
+        const conflito = encontrarAulaEmConflito(outra, doNovo);
+        return conflito ? [descreverConflito(outra, conflito, novo.nome)] : [];
+      });
+      if (conflitos.length > 0) {
+        throw new ConflictError('Conflito de agenda.', [{ campo: 'professorId', mensagem: mensagemDosConflitos(conflitos) }]);
+      }
+
+      await aulas.updateMany(
+        alvo.map((outra) => outra.id),
+        { professorId: novo.id },
+      );
+      const aPartirDe = `${formatarDataBR(aula.data)} às ${aula.hora}`;
+      return {
+        aulas: await enriquecer(alvo.map((outra) => ({ ...outra, professorId: novo.id }))),
+        mensagem:
+          alvo.length === 1
+            ? `Aula de ${aluno.nome} em ${aPartirDe} passou para ${novo.nome}.`
+            : `${alvo.length} aulas de ${aluno.nome}, a partir de ${aPartirDe}, passaram para ${novo.nome}.`,
+      };
     },
 
     async cancelar(id, usuario) {

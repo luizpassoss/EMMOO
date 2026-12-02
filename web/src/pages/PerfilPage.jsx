@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -6,23 +6,86 @@ import Campo from '../components/Campo.jsx';
 import { Aviso, CabecalhoPagina, useAviso } from '../components/Estrutura.jsx';
 import Icone from '../components/Icone.jsx';
 import { mapearErros } from '../utils/erros.js';
-import { iniciais, rotuloPapel } from '../utils/format.js';
+import { foiAlterado, formatarContato, iniciais, rotuloPapel } from '../utils/format.js';
 
 const SENHA_MINIMA = 6; // a mesma regra da API
 const FORM_VAZIO = { senhaAtual: '', novaSenha: '', confirmacao: '' };
+const dadosDe = (usuario) => ({ nome: usuario?.nome ?? '', email: usuario?.email ?? '', telefone: usuario?.telefone ?? '' });
+
+/** E-mail de outra pessoa da escola volta como 409 sem detalhes: a mensagem vai para o campo do e-mail. */
+const errosDosDados = (erro) => (erro.status === 409 ? { email: erro.message } : mapearErros(erro));
 
 /**
- * Minha conta: os dados de acesso de quem está logado e a troca da própria senha (com a senha atual).
- * As outras sessões abertas (outro celular, outro computador) terminam; a deste aparelho continua, com o token novo.
+ * Minha conta: os dados de quem está logado, que a própria pessoa corrige (nome, e-mail e telefone — trocar o e-mail
+ * pede a senha), e a troca da própria senha (com a senha atual). Na troca de senha, as outras sessões abertas (outro
+ * celular, outro computador) terminam; a deste aparelho continua, com o token novo.
  */
 export default function PerfilPage() {
-  const { usuario, entrar, logout } = useAuth();
+  const { usuario, token, entrar, logout } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState(FORM_VAZIO);
   const [erros, setErros] = useState({});
   const [mostrar, setMostrar] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [aviso, setAviso] = useAviso(7000);
+  // Meus dados: começam com os da sessão e são confirmados com os da API (a coordenação pode ter mudado algo).
+  const [dadosIniciais, setDadosIniciais] = useState(() => dadosDe(usuario));
+  const [dados, setDados] = useState(dadosIniciais);
+  const [senhaDoEmail, setSenhaDoEmail] = useState('');
+  const [errosDados, setErrosDados] = useState({});
+  const [salvandoDados, setSalvandoDados] = useState(false);
+
+  useEffect(() => {
+    let ativo = true;
+    api
+      .get('/auth/me')
+      .then((atual) => {
+        if (!ativo || !atual) return;
+        const novos = dadosDe(atual);
+        setDadosIniciais(novos);
+        // Se a pessoa já começou a digitar, o que ela digitou fica.
+        setDados((digitados) => (foiAlterado(digitados, dadosDe(usuario)) ? digitados : novos));
+      })
+      .catch(() => {}); // sem a resposta, ficam os dados da sessão
+    return () => {
+      ativo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- uma vez, ao abrir a página
+  }, []);
+
+  const emailMudou = dados.email.trim().toLowerCase() !== dadosIniciais.email;
+
+  function alterarDados(evento) {
+    const { name, value } = evento.target;
+    setDados((atual) => ({ ...atual, [name]: value }));
+  }
+
+  async function salvarDados(evento) {
+    evento.preventDefault();
+    if (emailMudou && !senhaDoEmail) {
+      setErrosDados({ senhaAtual: 'Para trocar o e-mail, informe a sua senha.' });
+      return;
+    }
+    setSalvandoDados(true);
+    setErrosDados({});
+    try {
+      const atualizado = await api.put('/auth/perfil', {
+        nome: dados.nome.trim(),
+        email: dados.email.trim(),
+        telefone: formatarContato(dados.telefone),
+        ...(emailMudou && { senhaAtual: senhaDoEmail }),
+      });
+      entrar({ token, usuario: atualizado }); // o nome e o e-mail novos já aparecem no menu e nesta página
+      setDadosIniciais(dadosDe(atualizado));
+      setDados(dadosDe(atualizado));
+      setSenhaDoEmail('');
+      setAviso(emailMudou ? 'Dados atualizados. Para entrar, use o e-mail novo.' : 'Dados atualizados.');
+    } catch (e) {
+      setErrosDados(errosDosDados(e));
+    } finally {
+      setSalvandoDados(false);
+    }
+  }
 
   function alterar(evento) {
     const { name, value } = evento.target;
@@ -86,6 +149,52 @@ export default function PerfilPage() {
             <dd>{usuario?.escola?.codigo ?? '—'}</dd>
           </div>
         </dl>
+      </article>
+
+      <article className="card">
+        <h2 className="secao-titulo">Meus dados</h2>
+        <form className="formulario" onSubmit={salvarDados} noValidate>
+          {errosDados.geral && (
+            <p className="alerta" role="alert">
+              {errosDados.geral}
+            </p>
+          )}
+          <div className="grade">
+            <Campo rotulo="Nome" erro={errosDados.nome}>
+              <input name="nome" autoComplete="name" value={dados.nome} onChange={alterarDados} />
+            </Campo>
+            <Campo rotulo="E-mail" erro={errosDados.email} dica="Com ele você entra e recupera a senha.">
+              <input name="email" type="email" inputMode="email" autoComplete="email" value={dados.email} onChange={alterarDados} />
+            </Campo>
+            <Campo rotulo="Telefone (opcional)" erro={errosDados.telefone} dica="Com DDD.">
+              <input
+                name="telefone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={dados.telefone}
+                onChange={alterarDados}
+                onBlur={() => setDados((atual) => ({ ...atual, telefone: formatarContato(atual.telefone) }))}
+              />
+            </Campo>
+            {emailMudou && (
+              <Campo rotulo="Sua senha" erro={errosDados.senhaAtual} dica="Para trocar o e-mail, confirme com a sua senha.">
+                <input
+                  name="senhaDoEmail"
+                  type="password"
+                  autoComplete="current-password"
+                  value={senhaDoEmail}
+                  onChange={(e) => setSenhaDoEmail(e.target.value)}
+                />
+              </Campo>
+            )}
+          </div>
+          <div className="botoes">
+            <button type="submit" className="botao botao-primario" disabled={salvandoDados || !foiAlterado(dados, dadosIniciais)}>
+              {salvandoDados ? 'Salvando…' : 'Salvar dados'}
+            </button>
+          </div>
+        </form>
       </article>
 
       <article className="card">

@@ -4,15 +4,17 @@ import { NOMES_DIAS } from '../utils/datas.js';
 import { mapearErros } from '../utils/erros.js';
 import { plural } from '../utils/format.js';
 import Campo from './Campo.jsx';
-import { Carregando, TituloDaSecao, Vazio } from './Estrutura.jsx';
+import { Aviso, Carregando, TituloDaSecao, useAviso, Vazio } from './Estrutura.jsx';
+import GradeDeHorarios, { errosDaGrade, gradeDosHorarios, gradeParaApi, novaGrade, resumoDaTroca } from './GradeDeHorarios.jsx';
 import Icone from './Icone.jsx';
 
 const ORDEM_DIAS = [1, 2, 3, 4, 5, 6, 0]; // segunda a domingo
 const FORM_VAZIO = { diaSemana: '1', horaInicio: '', duracaoMin: '45' };
 
 /**
- * RF04 — horários em que o professor atende, agrupados por dia da semana.
- * Sem `professorId`, a API usa o professor logado; com ele, a coordenação edita a agenda daquele professor.
+ * RF04 — horários em que o professor atende, agrupados por dia da semana: um a um (o "x" tira, o formulário
+ * acrescenta) ou, em "Alterar em períodos", a grade inteira (ex.: semana à tarde e sábado de manhã), que substitui a
+ * atual ao salvar. Sem `professorId`, a API usa o professor logado; com ele, a coordenação edita a daquele professor.
  */
 export default function HorariosDisponiveis({ professorId, recolhivel = false }) {
   const [aberta, setAberta] = useState(!recolhivel); // recolhida no fim da agenda do professor: só o título e o total
@@ -22,6 +24,11 @@ export default function HorariosDisponiveis({ professorId, recolhivel = false })
   const [form, setForm] = useState(FORM_VAZIO);
   const [errosForm, setErrosForm] = useState({});
   const [salvando, setSalvando] = useState(false);
+  // A grade em períodos: aberta, já com os horários que existem; salva, substitui todos.
+  const [grade, setGrade] = useState(null);
+  const [errosGrade, setErrosGrade] = useState({});
+  const [salvandoGrade, setSalvandoGrade] = useState(false);
+  const [aviso, setAviso] = useAviso(8000);
 
   const carregar = useCallback(async () => {
     setErro('');
@@ -67,6 +74,31 @@ export default function HorariosDisponiveis({ professorId, recolhivel = false })
     }
   }
 
+  function abrirGrade() {
+    setGrade(horarios.length > 0 ? gradeDosHorarios(horarios) : novaGrade());
+    setErrosGrade({});
+  }
+
+  async function salvarGrade() {
+    setSalvandoGrade(true);
+    setErrosGrade({});
+    try {
+      const troca = await api.post('/horarios/grade', {
+        ...(professorId && { professorId }),
+        substituir: true,
+        ...gradeParaApi(grade),
+      });
+      setHorarios(troca.horarios ?? []);
+      setGrade(null);
+      setAviso(resumoDaTroca(troca));
+    } catch (e) {
+      const mapeados = mapearErros(e);
+      setErrosGrade({ ...errosDaGrade(mapeados), ...(mapeados.geral && { alerta: mapeados.geral }) });
+    } finally {
+      setSalvandoGrade(false);
+    }
+  }
+
   async function remover(horario) {
     setErro('');
     try {
@@ -92,7 +124,29 @@ export default function HorariosDisponiveis({ professorId, recolhivel = false })
         </p>
       )}
 
-      {aberta && (
+      <Aviso>{aviso}</Aviso>
+
+      {aberta && grade && (
+        <div className="formulario-secao">
+          {errosGrade.alerta && (
+            <p className="alerta" role="alert">
+              {errosGrade.alerta}
+            </p>
+          )}
+          <GradeDeHorarios valor={grade} onChange={setGrade} erros={errosGrade} />
+          <p className="dica-campo">A grade nova substitui a atual. As aulas já marcadas continuam na agenda.</p>
+          <div className="botoes">
+            <button type="button" className="botao botao-primario botao-compacto" disabled={salvandoGrade} onClick={salvarGrade}>
+              {salvandoGrade ? 'Salvando…' : 'Salvar horários'}
+            </button>
+            <button type="button" className="botao botao-fantasma botao-compacto" disabled={salvandoGrade} onClick={() => setGrade(null)}>
+              Voltar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {aberta && !grade && (
         <>
           <div className="formulario-secao">
             {carregando ? (
@@ -123,6 +177,13 @@ export default function HorariosDisponiveis({ professorId, recolhivel = false })
                   </li>
                 ))}
               </ul>
+            )}
+            {!carregando && (
+              <div className="botoes">
+                <button type="button" className="botao botao-secundario botao-compacto" onClick={abrirGrade}>
+                  {horarios.length > 0 ? 'Alterar em períodos' : 'Definir em períodos'}
+                </button>
+              </div>
             )}
           </div>
 

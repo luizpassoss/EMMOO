@@ -1,9 +1,11 @@
 import {
+  aulasForaDosHorarios,
   calcularHorariosLivres,
   feriadoNaData,
   horariosSeSobrepoem,
   jaComecou,
   PERIODO_MAXIMO_DIAS,
+  planejarTrocaDeGrade,
 } from '../../domain/agenda.js';
 import { horaAtual, hojeISO } from '../../shared/datas.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.js';
@@ -84,6 +86,25 @@ export function createHorarioService({ horarios, aulas, usuarios, feriados, alun
     return professor.id;
   }
 
+  /**
+   * Troca a grade inteira (numa transação): mantém o que não mudou, tira o resto e cria o que falta. Conta as aulas
+   * já marcadas, daqui para a frente, que ficaram fora dos novos horários — elas continuam na agenda.
+   */
+  async function trocarGrade(professorId, nova) {
+    const { manter, remover, criar } = planejarTrocaDeGrade(await horarios.list({ professorId }), nova);
+    await horarios.substituir(professorId, { remover: remover.map((horario) => horario.id), criar });
+    const atuais = await horarios.list({ professorId });
+    const quando = { hoje: hoje(), agora: agora() };
+    const marcadas = (await aulas.list({ professorId, inicio: quando.hoje })).filter((aula) => !jaComecou(aula, quando));
+    return {
+      criados: criar.length,
+      removidos: remover.length,
+      mantidos: manter.length,
+      aulasForaDaGrade: aulasForaDosHorarios(marcadas, atuais).length,
+      horarios: atuais,
+    };
+  }
+
   return {
     async listar(query = {}, usuario) {
       const professorId = await professorAlvo(parseIdOpcional(query.professorId, 'professorId'), usuario, {
@@ -111,13 +132,15 @@ export function createHorarioService({ horarios, aulas, usuarios, feriados, alun
     },
 
     /**
-     * RF04 — grade de atendimento de uma vez (ex.: segunda a sexta, das 14:00 às 18:00, aulas de 45 min):
-     * cria os horários que ainda não existem e conta os que já estavam ocupados.
+     * RF04 — grade de atendimento de uma vez, com um ou mais períodos (ex.: segunda a sexta das 14:00 às 18:00 e
+     * sábado das 08:00 às 12:00). Por padrão, completa a grade: cria os horários que ainda não existem e conta os que
+     * já estavam ocupados. Com `substituir: true`, a grade enviada passa a ser a grade inteira do professor.
      */
     async criarGrade(input = {}, usuario) {
       const { erros, dados } = validarGrade(input);
       assertValid(erros);
       const professorId = await professorAlvo(parseIdOpcional(input.professorId, 'professorId'), usuario, { obrigatorio: true });
+      if (input.substituir === true) return trocarGrade(professorId, dados.horarios);
       const resultado = await aplicarGrade(professorId, dados.horarios);
       return { ...resultado, horarios: await horarios.list({ professorId }) };
     },

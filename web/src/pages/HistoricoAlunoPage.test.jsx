@@ -85,6 +85,11 @@ describe('HistoricoAlunoPage (RF14)', () => {
     expect(screen.getByText('Presença').nextSibling).toHaveTextContent('50%');
     expect(screen.getByText('Em aberto').nextSibling).toHaveTextContent(/R\$\s140,00/);
     expect(screen.getByRole('link', { name: '(47) 99999-0001' })).toHaveAttribute('href', 'tel:+5547999990001');
+    // E o WhatsApp, com a mensagem já falando do aluno.
+    expect(screen.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute(
+      'href',
+      `https://wa.me/5547999990001?text=${encodeURIComponent('Olá! Sobre Ana Beatriz: ')}`,
+    );
     expect(screen.getByRole('link', { name: 'Editar cadastro' })).toHaveAttribute('href', '/alunos?aluno=1');
 
     expect(screen.getByText('Escalas maiores')).toBeInTheDocument(); // o diário aparece na aula

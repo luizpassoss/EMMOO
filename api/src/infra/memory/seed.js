@@ -7,7 +7,14 @@ import { diaDaSemana, hojeISO, somarDias } from '../../shared/datas.js';
  */
 export const USUARIOS_DEMO = [
   { nome: 'Lucimara', email: 'lucimara@emmoo.com.br', login: 'admin', senha: 'admin', papel: 'coordenacao' },
-  { nome: 'Luiz', email: 'luiz@emmoo.com.br', login: 'luiz', senha: 'Luiz123', papel: 'professor' },
+  {
+    nome: 'Luiz',
+    email: 'luiz@emmoo.com.br',
+    login: 'luiz',
+    senha: 'Luiz123',
+    papel: 'professor',
+    instrumentos: 'Violão, Violino',
+  },
   { nome: 'Mary', email: 'mary@emmoo.com.br', login: null, senha: 'emmoo123', papel: 'responsavel' },
 ];
 

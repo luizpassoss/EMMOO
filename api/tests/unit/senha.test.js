@@ -50,6 +50,53 @@ beforeEach(async () => {
   logs = [];
 });
 
+describe('Minha conta: a pessoa corrige o próprio nome, e-mail e telefone', () => {
+  const mary = () => ({ id: 3, escolaId: escola.id });
+
+  it('nome e telefone sem senha; devolve o usuário com a escola (para atualizar a sessão)', async () => {
+    const atualizado = await criar().atualizarPerfil(mary(), { nome: ' Mary Silva ', email: 'mary@emmoo.com.br', telefone: '47999990001' });
+    assert.deepEqual([atualizado.nome, atualizado.telefone, atualizado.escola.codigo], ['Mary Silva', '47999990001', 'emmoo']);
+    assert.equal((await repos.usuarios.findById(3)).nome, 'Mary Silva');
+    // Sem o campo telefone, ele fica como está; em branco, sai.
+    assert.equal((await criar().atualizarPerfil(mary(), { nome: 'Mary', email: 'mary@emmoo.com.br' })).telefone, '47999990001');
+    assert.equal((await criar().atualizarPerfil(mary(), { nome: 'Mary', email: 'mary@emmoo.com.br', telefone: '' })).telefone, null);
+  });
+
+  it('trocar o e-mail pede a senha; com ela, o e-mail novo passa a valer para entrar', async () => {
+    const auth = criar();
+    const novo = { nome: 'Mary', email: ' Mary.Nova@Email.com ' };
+    await assert.rejects(auth.atualizarPerfil(mary(), novo), (erro) => {
+      assert.deepEqual(erro.details, [{ campo: 'senhaAtual', mensagem: 'Para trocar o e-mail, informe a sua senha.' }]);
+      return true;
+    });
+    await assert.rejects(auth.atualizarPerfil(mary(), { ...novo, senhaAtual: 'errada' }), (erro) => {
+      assert.deepEqual(erro.details, [{ campo: 'senhaAtual', mensagem: 'A senha não confere.' }]);
+      return true;
+    });
+    assert.equal((await repos.usuarios.findById(3)).email, 'mary@emmoo.com.br'); // nada mudou
+    const atualizado = await auth.atualizarPerfil(mary(), { ...novo, senhaAtual: 'emmoo123' });
+    assert.equal(atualizado.email, 'mary.nova@email.com');
+    assert.equal((await auth.login({ escola: 'emmoo', login: 'mary.nova@email.com', senha: 'emmoo123' })).usuario.id, 3);
+  });
+
+  it('valida os campos; e-mail de outra pessoa da escola é recusado; o limite de senhas erradas vale aqui também', async () => {
+    const auth = criar();
+    await assert.rejects(auth.atualizarPerfil(mary(), { nome: 'M', email: 'sem-arroba', telefone: '123' }), (erro) => {
+      assert.deepEqual(erro.details.map((d) => d.campo), ['nome', 'email', 'telefone']);
+      return true;
+    });
+    await assert.rejects(auth.atualizarPerfil(mary(), { nome: 'Mary', email: 'luiz@emmoo.com.br', senhaAtual: 'emmoo123' }), {
+      name: ConflictError.name,
+      message: 'E-mail já cadastrado nesta escola.',
+    });
+    for (let i = 0; i < 5; i += 1) {
+      await assert.rejects(auth.atualizarPerfil(mary(), { nome: 'Mary', email: 'x@y.com', senhaAtual: 'errada' }), ValidationError);
+    }
+    await assert.rejects(auth.atualizarPerfil(mary(), { nome: 'Mary', email: 'x@y.com', senhaAtual: 'emmoo123' }), TooManyRequestsError);
+    await assert.rejects(auth.atualizarPerfil({ id: 99, escolaId: escola.id }, { nome: 'X', email: 'x@y.com' }), /não encontrado/);
+  });
+});
+
 describe('trocar a própria senha', () => {
   it('com a senha atual: grava a nova, encerra as outras sessões e devolve a sessão nova', async () => {
     const auth = criar();

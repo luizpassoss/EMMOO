@@ -173,6 +173,13 @@ const DESENHOS = {
       <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3.5 3.5l17 17" />
     </>
   ),
+  // Conversa (WhatsApp): o balão de mensagem, sem a marca.
+  conversa: (
+    <>
+      <path d="M20.5 11.5a8 8 0 0 1-11.8 7.1L4 19.8l1.2-4.4A8 8 0 1 1 20.5 11.5z" />
+      <path d="M8.5 10.5h7M8.5 13.5h4.5" />
+    </>
+  ),
   copiar: (
     <>
       <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />

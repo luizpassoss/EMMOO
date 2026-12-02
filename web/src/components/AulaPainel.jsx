@@ -1,11 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/index.js';
-import { formatarData, formatarMomento, horaFim, hojeISO, rotuloDia, somarDias } from '../utils/datas.js';
+import {
+  dataPorExtenso,
+  diaDaSemana,
+  formatarData,
+  formatarMomento,
+  horaFim,
+  hojeISO,
+  NOMES_DIAS,
+  rotuloDia,
+  somarDias,
+} from '../utils/datas.js';
 import { mapearErros } from '../utils/erros.js';
 import { foiAlterado, rotuloStatusAula } from '../utils/format.js';
 import Campo, { Opcoes } from './Campo.jsx';
 import { Carregando, Painel, useConfirmacao } from './Estrutura.jsx';
+import LinkWhatsApp from './LinkWhatsApp.jsx';
+import OpcoesDeProfessores from './OpcoesDeProfessores.jsx';
 
 const PRESENCA = [
   { valor: 'realizada', rotulo: 'Presente' },
@@ -19,6 +31,22 @@ const quando = (aula) => `${rotuloDia(aula.data)} às ${aula.hora}`;
 /** "2026-10-12T14:00" → { data: "2026-10-12", hora: "14:00" }. */
 const deDataHora = (texto) => ({ data: texto.slice(0, 10), hora: texto.slice(11, 16) });
 const primeiroNome = (nome) => String(nome ?? '').split(' ')[0];
+/** "toda segunda às 14:00", "todo sábado às 09:00": a aula semanal de que esta faz parte. */
+function aulaSemanal(aula) {
+  const dia = diaDaSemana(aula.data);
+  return `${dia === 0 || dia === 6 ? 'todo' : 'toda'} ${NOMES_DIAS[dia].toLowerCase()} às ${aula.hora}`;
+}
+const TROCA_VAZIA = { professorId: '', serie: 'uma' };
+
+/** O que a janela faz agora: remarcar ou trocar o professor (se escolhido), senão a ação principal da aula. */
+function modoDoPainel({ remarcando, trocando, acoes, podeRepor }) {
+  if (remarcando) return 'remarcar';
+  if (trocando) return 'trocar';
+  if (acoes.registrar) return 'registrar';
+  if (podeRepor) return 'repor';
+  if (acoes.avisarFalta) return 'avisar';
+  return null;
+}
 
 /** "61 horas" / "3 dias": a antecedência do aviso de falta, do jeito que se fala. */
 function antecedencia(horas) {
@@ -72,6 +100,10 @@ export default function AulaPainel({ aulaId, onFechar, onConcluido, onAtualizada
   const [remarcando, setRemarcando] = useState(false);
   const [remarcacao, setRemarcacao] = useState({ data: '', hora: '' });
   const [vagasDoDia, setVagasDoDia] = useState(null); // horários livres do professor na nova data
+  // Trocar o professor (só a coordenação): desta aula ou da aula semanal a partir dela.
+  const [trocando, setTrocando] = useState(false);
+  const [troca, setTroca] = useState(TROCA_VAZIA);
+  const [professores, setProfessores] = useState(null);
 
   useEffect(() => {
     let ativo = true;
@@ -128,6 +160,19 @@ export default function AulaPainel({ aulaId, onFechar, onConcluido, onAtualizada
     };
   }, [remarcando, remarcacao.data, professorDaAula]);
 
+  // A lista de professores só é pedida quando a coordenação abre a troca.
+  useEffect(() => {
+    if (!trocando || professores) return undefined;
+    let ativo = true;
+    api
+      .get('/usuarios?papel=professor')
+      .then((lista) => ativo && setProfessores(lista))
+      .catch((e) => ativo && setErros({ geral: e.message }));
+    return () => {
+      ativo = false;
+    };
+  }, [trocando, professores]);
+
   if (!aula) {
     return (
       <Painel titulo="Aula" onFechar={onFechar} rotuloFechar="Fechar">
@@ -144,18 +189,11 @@ export default function AulaPainel({ aulaId, onFechar, onConcluido, onAtualizada
 
   const nome = aula.aluno?.nome ?? 'Aluno';
   const { acoes } = aula;
-  const modo = remarcando
-    ? 'remarcar'
-    : acoes.registrar
-      ? 'registrar'
-      : podeRepor
-        ? 'repor'
-        : acoes.avisarFalta
-          ? 'avisar'
-          : null;
+  const modo = modoDoPainel({ remarcando, trocando, acoes, podeRepor });
   const alterado =
     (modo === 'registrar' && foiAlterado(registro, registroInicial)) ||
-    (modo === 'remarcar' && Boolean(remarcacao.data || remarcacao.hora));
+    (modo === 'remarcar' && Boolean(remarcacao.data || remarcacao.hora)) ||
+    (modo === 'trocar' && Boolean(troca.professorId));
 
   function alterarRegistro(evento) {
     const { name, value } = evento.target;
@@ -294,10 +332,42 @@ export default function AulaPainel({ aulaId, onFechar, onConcluido, onAtualizada
     }
   }
 
+  function iniciarTroca() {
+    setTroca(TROCA_VAZIA);
+    setErros({});
+    setTrocando(true);
+  }
+
+  function desistirDaTroca() {
+    setTrocando(false);
+    setErros({});
+  }
+
+  async function trocarProfessor() {
+    if (!troca.professorId) {
+      setErros({ professorId: 'Escolha o novo professor.' });
+      return;
+    }
+    setSalvando(true);
+    setErros({});
+    try {
+      const { mensagem } = await api.patch(`/aulas/${aula.id}/professor`, {
+        professorId: Number(troca.professorId),
+        serie: troca.serie === 'serie',
+      });
+      onConcluido?.(mensagem);
+    } catch (e) {
+      setErros(mapearErros(e));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
   function enviar(evento) {
     evento.preventDefault();
     // Cada ação trata os próprios erros (mostra no painel): "void" deixa claro que não há o que esperar aqui.
     if (modo === 'remarcar') void remarcar();
+    else if (modo === 'trocar') void trocarProfessor();
     else if (modo === 'registrar') void salvarRegistro();
     else if (modo === 'repor') void marcarReposicao();
     else if (modo === 'avisar') void avisarFalta();
@@ -305,11 +375,19 @@ export default function AulaPainel({ aulaId, onFechar, onConcluido, onAtualizada
 
   const rotuloAcao = {
     remarcar: 'Remarcar aula',
+    trocar: 'Trocar professor',
     registrar: 'Salvar registro',
     repor: 'Marcar reposição',
     avisar: 'Avisar falta',
   }[modo];
   const dias = reposicao ? porDia(reposicao.vagas) : [];
+  let tituloDoPainel = `Aula de ${nome}`;
+  if (remarcando) tituloDoPainel = `Remarcar a aula de ${nome}`;
+  else if (trocando) tituloDoPainel = `Trocar o professor da aula de ${nome}`;
+  // Na troca: os professores com acesso, menos o atual.
+  const outrosProfessores = (professores ?? []).filter(
+    (professor) => professor.ativo !== false && professor.id !== aula.professorId,
+  );
   const notas = [
     aula.reposicaoDe && `Reposição da aula de ${quando(aula.reposicaoDe)}.`,
     aula.remarcadaDe && `Aula remarcada. Antes: ${quando(deDataHora(aula.remarcadaDe.dataHora))}.`,
@@ -322,7 +400,7 @@ export default function AulaPainel({ aulaId, onFechar, onConcluido, onAtualizada
   return (
     <>
       <Painel
-        titulo={remarcando ? `Remarcar a aula de ${nome}` : `Aula de ${nome}`}
+        titulo={tituloDoPainel}
         descricao={`${rotuloDia(aula.data)} · ${aula.hora} às ${horaFim(aula.hora, aula.duracaoMin)}`}
         onFechar={onFechar}
         onSubmit={enviar}
@@ -337,16 +415,26 @@ export default function AulaPainel({ aulaId, onFechar, onConcluido, onAtualizada
           )
         }
         outrasAcoes={
-          remarcando ? (
-            <button type="button" className="botao botao-fantasma" disabled={salvando} onClick={desistirDeRemarcar}>
+          remarcando || trocando ? (
+            <button
+              type="button"
+              className="botao botao-fantasma"
+              disabled={salvando}
+              onClick={remarcando ? desistirDeRemarcar : desistirDaTroca}
+            >
               Voltar
             </button>
           ) : (
-            (acoes.remarcar || acoes.cancelar) && (
+            (acoes.remarcar || acoes.cancelar || acoes.trocarProfessor) && (
               <>
                 {acoes.remarcar && (
                   <button type="button" className="botao botao-fantasma" disabled={salvando} onClick={iniciarRemarcacao}>
                     Remarcar
+                  </button>
+                )}
+                {acoes.trocarProfessor && (
+                  <button type="button" className="botao botao-fantasma" disabled={salvando} onClick={iniciarTroca}>
+                    Trocar professor
                   </button>
                 )}
                 {acoes.cancelar && (
@@ -391,6 +479,16 @@ export default function AulaPainel({ aulaId, onFechar, onConcluido, onAtualizada
             <dd>{aula.duracaoMin} min</dd>
           </div>
         </dl>
+
+        {/* A escola fala com a família pelo WhatsApp, com a aula já citada (só quando há um celular no contato). */}
+        {!remarcando && !trocando && aula.contatoDaFamilia && (
+          <LinkWhatsApp
+            contato={aula.contatoDaFamilia}
+            mensagem={`Olá! Sobre a aula de ${primeiroNome(nome)} de ${dataPorExtenso(aula.data)}, às ${aula.hora}: `}
+          >
+            Falar com a família
+          </LinkWhatsApp>
+        )}
 
         {notas.map((nota) => (
           <p key={nota} className="informacao">
@@ -550,6 +648,41 @@ export default function AulaPainel({ aulaId, onFechar, onConcluido, onAtualizada
             {aula.reposicao && <p className="informacao">Reposição: a nova data precisa estar no prazo de 30 dias.</p>}
           </>
         )}
+
+        {modo === 'trocar' && professores && outrosProfessores.length === 0 && (
+          <p className="informacao">Não há outro professor com acesso ativo. Cadastre-o em Usuários.</p>
+        )}
+        {modo === 'trocar' &&
+          (professores ? (
+            outrosProfessores.length > 0 && <>
+              <Campo rotulo="Novo professor(a)" erro={erros.professorId}>
+                <select
+                  name="professorId"
+                  value={troca.professorId}
+                  onChange={(e) => setTroca((atual) => ({ ...atual, professorId: e.target.value }))}
+                >
+                  <option value="">Selecione…</option>
+                  <OpcoesDeProfessores professores={outrosProfessores} instrumento={aula.aluno?.instrumento} />
+                </select>
+              </Campo>
+              {aula.aulasDaSerie > 1 && (
+                <Opcoes
+                  legenda="Quais aulas"
+                  nome="serie"
+                  valor={troca.serie}
+                  onChange={(e) => setTroca((atual) => ({ ...atual, serie: e.target.value }))}
+                  dica={`As próximas: ${aulaSemanal(aula)}, de ${primeiroNome(nome)}.`}
+                  opcoes={[
+                    { valor: 'uma', rotulo: 'Só esta' },
+                    { valor: 'serie', rotulo: `Esta e as próximas (${aula.aulasDaSerie})` },
+                  ]}
+                />
+              )}
+              <p className="dica-campo">Data, horário, presença e diário continuam os mesmos.</p>
+            </>
+          ) : (
+            !erros.geral && <Carregando linhas={2} />
+          ))}
 
         {comHistorico && (
           <Link to={`/alunos/${aula.alunoId}`} className="botao-link painel-link">

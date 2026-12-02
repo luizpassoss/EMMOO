@@ -146,6 +146,16 @@ describe('MensalidadeService (RF10–RF12, RF15)', () => {
     assert.deepEqual(await criar().gerar({ mes: '2026-10' }), { mes: '2026-10', criadas: 0, jaExistiam: 2, ignorados: [] });
   });
 
+  it('contato da família, para a coordenação lembrar pelo WhatsApp: o telefone do responsável ou o do aluno', async () => {
+    await criar().gerar({ mes: '2026-10' });
+    const contatos = async () => (await criar().listar({}, COORDENACAO)).map((m) => m.contatoDaFamilia);
+    assert.deepEqual(await contatos(), ['(47) 99999-0001', '(47) 99999-0002']); // a Mary ainda não tem telefone
+    await repos.usuarios.update(3, { telefone: '(47) 98888-7777' });
+    assert.deepEqual(await contatos(), ['(47) 98888-7777', '(47) 99999-0002']);
+    // O responsável não recebe esse campo (nem os motivos internos).
+    assert.equal('contatoDaFamilia' in (await criar().listar({}, MARY))[0], false);
+  });
+
   it('RN08 — aluno inativo não gera; matriculado depois do mês aparece como ignorado', async () => {
     await repos.alunos.update(2, { status: 'inativo' });
     await repos.alunos.update(1, { criadoEm: '2026-12-01T12:00:00.000Z' });

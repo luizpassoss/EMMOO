@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/index.js';
 import { hojeISO, rotuloDia } from '../utils/datas.js';
 import { mapearErros } from '../utils/erros.js';
-import { foiAlterado, plural } from '../utils/format.js';
+import { ensinaInstrumento, foiAlterado, plural } from '../utils/format.js';
 import Campo from './Campo.jsx';
 import { Aviso, Painel, useAviso } from './Estrutura.jsx';
+import OpcoesDeProfessores from './OpcoesDeProfessores.jsx';
 
 /** Só aceita do link o que existe nas listas (aluno ativo, professor com acesso) e está no formato certo. */
 function preenchimentoValido({ alunoId, professorId, hora, semanas } = {}, alunos, professores) {
@@ -85,7 +86,16 @@ export default function FormAgendarAula({
 
   function alterarCampo(evento) {
     const { name, value } = evento.target;
-    setForm((atual) => ({ ...atual, [name]: value }));
+    setForm((atual) => {
+      const proximo = { ...atual, [name]: value };
+      // Aluno escolhido e professor ainda não: se só um professor ensina o instrumento do aluno, ele já vem marcado.
+      if (name === 'alunoId' && !atual.professorId) {
+        const instrumento = alunos.find((aluno) => String(aluno.id) === value)?.instrumento;
+        const quemEnsina = professores.filter((professor) => ensinaInstrumento(professor, instrumento));
+        if (quemEnsina.length === 1) proximo.professorId = String(quemEnsina[0].id);
+      }
+      return proximo;
+    });
   }
 
   // Plano do aluno escolhido: lembra a frequência (num plano 2x, são dois horários por semana).
@@ -158,11 +168,8 @@ export default function FormAgendarAula({
         <Campo rotulo="Professor(a)" erro={errosForm.professorId}>
           <select name="professorId" value={form.professorId} onChange={alterarCampo}>
             <option value="">Selecione…</option>
-            {professores.map((professor) => (
-              <option key={professor.id} value={professor.id}>
-                {professor.nome}
-              </option>
-            ))}
+            {/* Quem ensina o instrumento do aluno aparece primeiro. */}
+            <OpcoesDeProfessores professores={professores} instrumento={alunoEscolhido?.instrumento} />
           </select>
         </Campo>
       </div>

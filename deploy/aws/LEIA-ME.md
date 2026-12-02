@@ -43,7 +43,9 @@ Sem um job `environment` no workflow: com ele, o `sub` passaria a dizer o ambien
 
 Automático a cada push na `main` com os testes passando (job `deploy` em `.github/workflows/ci.yml`):
 imagem → ECR → `disparar.sh` (SSM) → no servidor, `atualizar.sh` baixa os arquivos daquele commit, escreve o `.env`
-a partir do Parameter Store, atualiza os containers e espera `/api/health`.
+a partir do Parameter Store, faz um backup do banco (se ele falhar, a atualização para e a versão em uso continua no
+ar), atualiza os containers e espera `/api/health`. Ao iniciar, a API alinha as tabelas ao `schema.prisma` daquela
+versão (`prisma db push`, que recusa mudanças que apagariam dados).
 
 ## Tarefas no servidor
 

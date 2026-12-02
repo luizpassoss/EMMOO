@@ -16,6 +16,9 @@ export function createAulaController(servico) {
     async remarcar(req, res) {
       res.json(await servico(req).remarcar(req.params.id, req.body ?? {}, req.usuario));
     },
+    async trocarProfessor(req, res) {
+      res.json(await servico(req).trocarProfessor(req.params.id, req.body ?? {}));
+    },
     async avisarFalta(req, res) {
       res.json(await servico(req).avisarFalta(req.params.id, req.usuario));
     },

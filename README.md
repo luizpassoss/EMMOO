@@ -98,6 +98,8 @@ faça um backup (phpMyAdmin → banco `emmoo` → **Exportar**) e importe no ban
 - `06-mensalidades-remarcacao-senha-e-pix.sql` — ajuste de valor, cancelamento e número de recibo das mensalidades
   (os pagamentos já registrados recebem os números em ordem de data), remarcação de aula no histórico, Pix da escola e
   a tabela dos links de "esqueci minha senha". Só acrescenta: nenhum dado existente muda.
+- `07-professores-telefone-e-instrumentos.sql` — telefone dos usuários e instrumentos que cada professor ensina (o
+  agendamento sugere primeiro quem ensina o instrumento do aluno). Só acrescenta: nenhum dado existente muda.
 
 Depois de mudar o banco, reinicie a API (`Ctrl+C` e `npm run dev`).
 
@@ -351,14 +353,15 @@ teste. No CI, eles rodam depois dos testes da API e do front, e o deploy só aco
 | POST | `/api/auth/login` | público | Autenticação (RF01): `{ escola, login, senha }` — `login` aceita o usuário ou o e-mail; retorna token JWT com a escola |
 | GET | `/api/auth/me` | autenticado | Perfil do usuário logado, com a escola |
 | PUT | `/api/auth/senha` | autenticado | Troca a própria senha (`senhaAtual`, `novaSenha`): encerra as outras sessões e devolve a sessão nova; 5 senhas atuais erradas em 15 min → 429 |
+| PUT | `/api/auth/perfil` | autenticado | "Minha conta": a pessoa corrige o próprio `nome`, `email` e `telefone`; trocar o e-mail pede `senhaAtual` (com o mesmo limite de tentativas); e-mail de outra pessoa da escola → 409 |
 | POST | `/api/auth/esqueci` | público | `{ escola, login }`: manda ao e-mail cadastrado o link de redefinição (1 hora, uso único); resposta sempre igual; sem SMTP → 409; muitos pedidos → 429 |
 | POST | `/api/auth/redefinir` | público | `{ token, novaSenha }`: cria a senha nova pelo link e encerra todas as sessões — devolve o código da escola; link inválido, usado ou vencido → 400 |
 | GET | `/api/escola` | coordenação | Dados da escola: nome, código e Pix (`tipo`, `chave`, `recebedor`, `cidade`, `exemplo` com QR e "copia e cola" sem valor) |
 | PUT | `/api/escola` | coordenação | Edita o nome e o Pix (`pix: null` remove); a chave é conferida pelo tipo (CPF/CNPJ com dígito verificador, celular, e-mail, aleatória) |
 | GET | `/api/usuarios?papel=professor` | coordenação | Lista os usuários da escola, com filtro opcional por papel |
-| POST | `/api/usuarios` | coordenação | Cria acesso (`papel`, `nome`, `email`, `login` opcional, `senha`); para professor, `horarios` opcional (`dias`, `inicio`, `fim`, `duracaoMin`) cria a grade de atendimento junto — `horariosCriados`; e-mail ou usuário repetido na escola → 409 |
-| PUT | `/api/usuarios/:id` | coordenação | Edita acesso; senha em branco mantém a atual; ninguém muda o próprio perfil; trocar o perfil ou redefinir a senha de outra pessoa encerra as sessões dela |
-| PATCH | `/api/usuarios/:id/desativar` | coordenação | Tira o acesso: a sessão aberta termina (401) e o login passa a ser recusado (403); ninguém desativa a si mesmo (409) |
+| POST | `/api/usuarios` | coordenação | Cria acesso (`papel`, `nome`, `email`, `login` e `telefone` opcionais, `senha`); para professor, `instrumentos` (lista de nomes) e `horarios` opcionais — a grade de atendimento em períodos (`faixas`: `[{ dias, inicio, fim, duracaoMin }]`, ou um período só no formato `dias`, `inicio`, `fim`, `duracaoMin`), criada junto — `horariosCriados`; e-mail ou usuário repetido na escola → 409 |
+| PUT | `/api/usuarios/:id` | coordenação | Edita acesso; senha em branco mantém a atual; `telefone` e `instrumentos` ausentes ficam como estão; ninguém muda o próprio perfil; trocar o perfil ou redefinir a senha de outra pessoa encerra as sessões dela |
+| PATCH | `/api/usuarios/:id/desativar` | coordenação | Tira o acesso: a sessão aberta termina (401) e o login passa a ser recusado (403); ninguém desativa a si mesmo (409). Do professor, `aulasFuturas`: as aulas marcadas que continuam com ele até a troca de professor |
 | PATCH | `/api/usuarios/:id/reativar` | coordenação | Devolve o acesso |
 | GET | `/api/planos` | autenticado | Lista os planos, com quantos alunos usam cada um (`totalAlunos`, `alunosAtivos`) |
 | POST | `/api/planos` | coordenação | Cadastra plano: tipo, valor mensal, 1 a 7 aulas por semana e duração (RF03) |
@@ -373,14 +376,15 @@ teste. No CI, eles rodam depois dos testes da API e do front, e o deploy só aco
 | DELETE | `/api/alunos/:id` | coordenação | Exclui **permanentemente** aluno inativo, com todo o histórico (aulas, diários, solicitações, mensalidades); ativo → 409 |
 | GET | `/api/horarios?professorId=` | coordenação, professor | Horários de atendimento (professor: só os próprios) (RF04) |
 | POST | `/api/horarios` | coordenação, professor | Cadastra horário; recusa sobreposição no mesmo dia (RF04) |
-| POST | `/api/horarios/grade` | coordenação, professor | Grade de uma vez (`dias`, `inicio`, `fim`, `duracaoMin`; a coordenação informa `professorId`): cria os horários que faltam e pula os que já existem — `criados`, `ignorados` |
+| POST | `/api/horarios/grade` | coordenação, professor | Grade de uma vez, em um ou mais períodos (`faixas`, ou `dias`, `inicio`, `fim`, `duracaoMin`; a coordenação informa `professorId`; períodos que se cruzam no mesmo dia → 400): cria os horários que faltam e pula os que já existem — `criados`, `ignorados`. Com `substituir: true`, a grade enviada passa a ser a grade inteira (numa transação) — `criados`, `removidos`, `mantidos` e `aulasForaDaGrade` (as aulas já marcadas continuam) |
 | DELETE | `/api/horarios/:id` | coordenação, professor | Remove horário (professor: só os próprios) |
 | GET | `/api/horarios/livres?inicio=&fim=&professorId=` | autenticado | Vagas livres no período, sem as que já passaram (RF05); o responsável, só dos professores dos dependentes |
 | GET | `/api/alunos/:id/historico` | autenticado | Histórico do aluno (RF14): aulas com presença e diário, próximas, reposições, avisos e mensalidades — responsável só dos dependentes; professor só as próprias aulas, sem financeiro nem contato |
 | GET | `/api/aulas?inicio=&fim=` | autenticado | Agenda do período — coordenação vê tudo (filtros `professorId`, `alunoId`), professor só as suas, responsável só as dos dependentes; aulas canceladas (à mão, pela inativação do aluno ou por feriado) não aparecem. Cada aula diz se tem falta avisada, se é reposição e se tem diário |
-| GET | `/api/aulas/:id` | autenticado | Detalhe da aula: diário, aviso de falta, reposição, remarcação (`remarcadaDe`), o plano deixado na aula anterior do aluno e as ações possíveis agora (`acoes`) |
+| GET | `/api/aulas/:id` | autenticado | Detalhe da aula: diário, aviso de falta, reposição, remarcação (`remarcadaDe`), o plano deixado na aula anterior do aluno e as ações possíveis agora (`acoes`); para a escola, `contatoDaFamilia` (WhatsApp) e, para a coordenação, `aulasDaSerie` (a aula semanal a partir desta) |
 | POST | `/api/aulas` | coordenação | Agenda aula ou série semanal (`semanas` 1–26) a partir de agora; recusa conflito de professor ou aluno (RF05, RN08–RN10) |
 | PATCH | `/api/aulas/:id/cancelar` | coordenação, professor | Cancela aula agendada que ainda não começou e libera o horário; dá ao aluno direito a reposição (RN12) |
+| PATCH | `/api/aulas/:id/professor` | coordenação | Troca o professor (`professorId`) de uma aula agendada que ainda não começou ou, com `serie: true`, também das próximas do mesmo aluno, professor, dia e horário; o novo professor precisa ter acesso e estar livre em todas (RN09) — se uma conflitar, nenhuma muda (409) |
 | PATCH | `/api/aulas/:id/remarcar` | coordenação, professor | Remarca aula agendada que ainda não começou (`data`, `hora`): sem conflito com o professor ou o aluno (RN09/RN10), fora de feriado e, na reposição, no prazo de 30 dias; fica no histórico como "remarcação" |
 | POST | `/api/aulas/:id/falta` | coordenação, responsável | Avisa falta (RF06): o horário fica livre; com 24 h ou mais de antecedência, dá direito a reposição (RN05) — `liberaReposicao` |
 | PATCH | `/api/aulas/:id/presenca` | coordenação, professor | Registra presença (`realizada`) ou `falta`, a partir do início da aula (RF08) |
@@ -462,6 +466,12 @@ Navegador ──HTTPS──► CloudFront ──► EC2 em São Paulo: Nginx (pr
 - [x] Autenticação JWT com perfis (RF01) e autorização por papel (RN01–RN03)
 - [x] Cadastro de planos (RF03) e de alunos com inativação (RF02, RN08)
 - [x] Regras de negócio com testes: antecedência de falta, limite e prazo de reposição, conflitos de agenda, pro rata e status de mensalidade (RN05, RN07, RN09–RN13)
+- [x] Troca de professor de uma aula ou da aula semanal inteira (também depois de desativar um professor), "Minha
+  conta" com nome, e-mail e telefone, a grade em períodos também para o próprio professor (na Agenda) e atalhos para o
+  WhatsApp com a mensagem pronta (lembrete de mensalidade, aviso sobre a aula, contato do aluno e da equipe)
+- [x] Cadastro de professores com telefone, instrumentos que ensina (o agendamento sugere primeiro quem ensina o
+  instrumento do aluno) e horários de atendimento em períodos — ex.: segunda a sexta à tarde e sábado de manhã —,
+  alteráveis depois a partir da grade atual; lista de usuários com filtro por perfil e busca
 - [x] Agenda do professor e horários disponíveis (RF04–RF05): horários de atendimento, vagas livres, agendamento
   semanal com bloqueio de conflitos (RN09/RN10) e agenda por papel no front (celular e desktop), de hoje em diante,
   em janelas de 7 dias — aulas canceladas e as que já terminaram não aparecem

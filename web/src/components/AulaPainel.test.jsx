@@ -339,3 +339,95 @@ describe('AulaPainel — remarcar (nova data e horário, a mesma aula)', () => {
     expect(within(painel).queryByRole('button', { name: 'Remarcar' })).not.toBeInTheDocument();
   });
 });
+
+describe('AulaPainel — trocar o professor (coordenação)', () => {
+  const PROFESSORES = [
+    { id: 2, nome: 'Luiz', instrumentos: ['Violão', 'Violino'] },
+    { id: 5, nome: 'Rui', instrumentos: ['Piano'] },
+    { id: 6, nome: 'Sara', instrumentos: ['Violino'] },
+    { id: 7, nome: 'Tom', ativo: false, instrumentos: ['Violino'] },
+  ];
+  beforeEach(() => {
+    api.get.mockImplementation(async (caminho) => {
+      if (caminho === '/aulas/2') return detalhe({ aulasDaSerie: 7, acoes: { cancelar: true, remarcar: true, trocarProfessor: true } });
+      if (caminho === '/usuarios?papel=professor') return PROFESSORES;
+      throw new Error(`GET não simulado: ${caminho}`);
+    });
+  });
+
+  it('escolhe o novo professor (quem ensina o instrumento primeiro) e passa a aula semanal inteira', async () => {
+    api.patch.mockResolvedValue({ mensagem: '7 aulas de Ana Beatriz, a partir de 12/10/2026 às 14:00, passaram para Sara.' });
+    const { onConcluido } = renderizar();
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Trocar professor' }));
+    const troca = screen.getByRole('dialog', { name: 'Trocar o professor da aula de Ana Beatriz' });
+    const seletor = await within(troca).findByLabelText('Novo professor(a)');
+    // Sem o atual (Luiz) nem quem está com o acesso desativado (Tom); quem ensina violino vem primeiro.
+    const [ensinam, outros] = within(seletor).getAllByRole('group');
+    expect(ensinam).toHaveAttribute('label', 'Ensinam Violino');
+    expect(within(ensinam).getAllByRole('option').map((opcao) => opcao.textContent)).toEqual(['Sara']);
+    expect(within(outros).getAllByRole('option').map((opcao) => opcao.textContent)).toEqual(['Rui']);
+    expect(within(troca).getByRole('radio', { name: 'Só esta' })).toBeChecked();
+    expect(within(troca).getByRole('group', { name: 'Quais aulas' })).toHaveTextContent('toda segunda às 14:00, de Ana.');
+
+    fireEvent.click(within(troca).getByRole('button', { name: 'Trocar professor' }));
+    expect(await within(troca).findByText('Escolha o novo professor.')).toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+    fireEvent.change(seletor, { target: { value: '6' } });
+    fireEvent.click(within(troca).getByRole('radio', { name: 'Esta e as próximas (7)' }));
+    fireEvent.click(within(troca).getByRole('button', { name: 'Trocar professor' }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/aulas/2/professor', { professorId: 6, serie: true }));
+    expect(onConcluido).toHaveBeenCalledWith('7 aulas de Ana Beatriz, a partir de 12/10/2026 às 14:00, passaram para Sara.');
+  });
+
+  it('conflito do novo professor aparece no campo; "Voltar" desiste', async () => {
+    api.patch.mockRejectedValue(
+      new ApiError(409, 'Conflito de agenda.', [
+        { campo: 'professorId', mensagem: '19/10/2026 às 14:00: Rui já tem aula das 14:30 (45 min).' },
+      ]),
+    );
+    renderizar();
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Trocar professor' }));
+    const troca = screen.getByRole('dialog', { name: 'Trocar o professor da aula de Ana Beatriz' });
+    fireEvent.change(await within(troca).findByLabelText('Novo professor(a)'), { target: { value: '5' } });
+    fireEvent.click(within(troca).getByRole('button', { name: 'Trocar professor' }));
+    expect(await within(troca).findByText('19/10/2026 às 14:00: Rui já tem aula das 14:30 (45 min).')).toBeInTheDocument();
+    expect(api.patch).toHaveBeenCalledWith('/aulas/2/professor', { professorId: 5, serie: false });
+    fireEvent.click(within(troca).getByRole('button', { name: 'Voltar' }));
+    expect(screen.getByRole('dialog', { name: 'Aula de Ana Beatriz' })).toBeInTheDocument();
+  });
+
+  it('aula única (sem próximas) não pergunta quais aulas; sem outro professor, explica', async () => {
+    api.get.mockImplementation(async (caminho) =>
+      caminho === '/aulas/2'
+        ? detalhe({ aulasDaSerie: 1, acoes: { trocarProfessor: true } })
+        : [{ id: 2, nome: 'Luiz', instrumentos: [] }],
+    );
+    renderizar();
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Trocar professor' }));
+    const troca = screen.getByRole('dialog', { name: 'Trocar o professor da aula de Ana Beatriz' });
+    expect(await within(troca).findByText(/Não há outro professor com acesso ativo/)).toBeInTheDocument();
+    expect(within(troca).queryByRole('group', { name: 'Quais aulas' })).not.toBeInTheDocument();
+  });
+});
+
+describe('AulaPainel — falar com a família pelo WhatsApp', () => {
+  it('com celular no contato: a mensagem já cita a aula; sem celular, não há o botão', async () => {
+    api.get.mockResolvedValue(detalhe({ contatoDaFamilia: '(47) 99999-0001' }));
+    const { unmount } = render(
+      <MemoryRouter>
+        <AulaPainel aulaId={2} onFechar={vi.fn()} />
+      </MemoryRouter>,
+    );
+    const link = await screen.findByRole('link', { name: 'Falar com a família' });
+    expect(link).toHaveAttribute('target', '_blank');
+    const endereco = new URL(link.getAttribute('href'));
+    expect(endereco.origin + endereco.pathname).toBe('https://wa.me/5547999990001');
+    expect(endereco.searchParams.get('text')).toBe('Olá! Sobre a aula de Ana de segunda-feira, 12 de outubro, às 14:00: ');
+    unmount();
+
+    api.get.mockResolvedValue(detalhe({ contatoDaFamilia: 'ana@familia.com' }));
+    renderizar();
+    await screen.findByRole('dialog', { name: 'Aula de Ana Beatriz' });
+    expect(screen.queryByRole('link', { name: 'Falar com a família' })).not.toBeInTheDocument();
+  });
+});

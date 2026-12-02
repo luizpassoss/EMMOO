@@ -7,7 +7,10 @@ import {
   formatarMoedaCurta,
   formatarPercentual,
   iniciais,
+  ensinaInstrumento,
   linkDoContato,
+  linkDoWhatsApp,
+  semAcentos,
   nomeSugeridoPlano,
   plural,
   rotuloFrequencia,
@@ -16,6 +19,26 @@ import {
   rotuloStatusMensalidade,
   rotuloTipoPlano,
 } from './format.js';
+
+describe('WhatsApp e instrumentos', () => {
+  it('WhatsApp só para celular brasileiro, com a mensagem já escrita', () => {
+    expect(linkDoWhatsApp('(47) 99999-0001', 'Olá! Tudo bem?')).toBe('https://wa.me/5547999990001?text=Ol%C3%A1!%20Tudo%20bem%3F');
+    expect(linkDoWhatsApp('+55 47 99999-0001')).toBe('https://wa.me/5547999990001');
+    expect(linkDoWhatsApp('47999990001')).toBe('https://wa.me/5547999990001');
+    expect(linkDoWhatsApp('47 3333-0001')).toBeNull(); // fixo
+    expect(linkDoWhatsApp('mae.ana@email.com')).toBeNull();
+    expect(linkDoWhatsApp('99999-0001')).toBeNull(); // sem DDD
+    expect(linkDoWhatsApp(null)).toBeNull();
+  });
+
+  it('instrumento do aluno contra os do professor: sem acento nem maiúscula', () => {
+    expect(semAcentos('Violão Clássico')).toBe('violao classico');
+    expect(ensinaInstrumento({ instrumentos: ['Violão', 'Piano'] }, ' violao ')).toBe(true);
+    expect(ensinaInstrumento({ instrumentos: ['Piano'] }, 'Violão')).toBe(false);
+    expect(ensinaInstrumento({}, 'Violão')).toBe(false);
+    expect(ensinaInstrumento({ instrumentos: ['Piano'] }, '')).toBe(false);
+  });
+});
 
 describe('contato tocável', () => {
   it('telefone vira ligação; e-mail, mensagem; o resto fica só texto', () => {

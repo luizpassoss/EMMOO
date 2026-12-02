@@ -11,6 +11,9 @@ export function createAuthController(authService) {
     async trocarSenha(req, res) {
       res.json(await authService.trocarSenha(req.usuario, req.body ?? {}));
     },
+    async atualizarPerfil(req, res) {
+      res.json(await authService.atualizarPerfil(req.usuario, req.body ?? {}));
+    },
     async esqueciSenha(req, res) {
       res.json(await authService.esqueciSenha(req.body ?? {}, origem(req)));
     },

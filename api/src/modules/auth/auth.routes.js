@@ -7,6 +7,7 @@ export function authRoutes({ controller, authenticate }) {
   router.post('/login', asyncHandler(controller.login));
   router.get('/me', authenticate, asyncHandler(controller.perfil));
   router.put('/senha', authenticate, asyncHandler(controller.trocarSenha));
+  router.put('/perfil', authenticate, asyncHandler(controller.atualizarPerfil)); // nome, e-mail e telefone
   router.post('/esqueci', asyncHandler(controller.esqueciSenha));
   router.post('/redefinir', asyncHandler(controller.redefinirSenha));
   return router;

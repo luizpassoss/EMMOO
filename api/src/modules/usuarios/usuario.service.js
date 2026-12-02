@@ -1,3 +1,5 @@
+import { jaComecou } from '../../domain/agenda.js';
+import { horaAtual, hojeISO } from '../../shared/datas.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors.js';
 import { assertValid, parseId } from '../../shared/validation.js';
 import { toUsuarioPublico } from '../auth/auth.service.js';
@@ -12,7 +14,7 @@ export { PAPEIS };
  * Professor novo pode já vir com a grade de atendimento (`horarios`): os horários são criados junto com o acesso,
  * e o agendamento passa a sugerir os horários livres dele desde o primeiro dia (RF04/RF05).
  */
-export function createUsuarioService({ usuarios, passwordHasher, horarios }) {
+export function createUsuarioService({ usuarios, passwordHasher, horarios, aulas, hoje = hojeISO, agora = horaAtual }) {
   const aplicarGrade = horarios ? criarAplicadorDeGrade(horarios) : null;
   async function buscar(id) {
     const usuario = await usuarios.findById(parseId(id));
@@ -63,12 +65,20 @@ export function createUsuarioService({ usuarios, passwordHasher, horarios }) {
       return toUsuarioPublico(await usuarios.update(atual.id, alteracoes));
     },
 
-    /** Tira o acesso: a pessoa não entra mais e a sessão aberta dela termina na próxima ação. */
+    /**
+     * Tira o acesso: a pessoa não entra mais e a sessão aberta dela termina na próxima ação. Do professor, conta as
+     * aulas marcadas daqui para a frente (`aulasFuturas`): elas continuam na agenda até a coordenação trocar o professor.
+     */
     async desativar(id, usuarioLogado) {
       const atual = await buscar(id);
       if (atual.id === usuarioLogado?.id) throw new ConflictError('Você não pode desativar o seu próprio acesso.');
       if (atual.ativo === false) throw new ConflictError('Este acesso já está desativado.');
-      return toUsuarioPublico(await usuarios.update(atual.id, { ativo: false, ...encerrarSessoes(atual) }));
+      const desativado = toUsuarioPublico(await usuarios.update(atual.id, { ativo: false, ...encerrarSessoes(atual) }));
+      if (atual.papel !== 'professor' || !aulas) return desativado;
+      const quando = { hoje: hoje(), agora: agora() };
+      const marcadas = await aulas.list({ professorId: atual.id, inicio: quando.hoje });
+      const aulasFuturas = marcadas.filter((aula) => aula.status === 'agendada' && !jaComecou(aula, quando)).length;
+      return { ...desativado, aulasFuturas };
     },
 
     async reativar(id) {
