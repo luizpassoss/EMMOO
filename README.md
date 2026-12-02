@@ -409,6 +409,9 @@ Navegador ──HTTPS──► CloudFront ──► EC2 em São Paulo: Nginx (pr
   distribuição do EMMOO (cabeçalho secreto). Arquivos de `assets/` ficam em cache no CloudFront; a API, nunca.
 - **Segredos:** `JWT_SECRET`, senhas do MySQL e o segredo do CloudFront ficam no Parameter Store (cifrados) e são
   escritos no `.env` do servidor a cada deploy. Nenhum está no repositório.
+- **E-mail:** os alertas de vencimento e de atraso e o "Esqueci minha senha" saem de **emmoo.secretaria@gmail.com**
+  (remetente "Escola de Música EMMOO"), pelo Gmail com uma senha de app guardada cifrada em `/emmoo/SMTP_URL`. Para
+  trocar a conta: nova senha de app, novo valor do parâmetro e um deploy (ou `atualizar.sh` no servidor).
 - **Backup (RNF07):** todo dia às 3h, `mysqldump` comprimido no servidor (7 dias) e no S3 (30 dias). Restaurar está
   descrito em [deploy/aws/backup.sh](deploy/aws/backup.sh).
 - **Primeira escola:** criada com `npm run escola:criar` dentro do contêiner (senha provisória, trocada no primeiro
