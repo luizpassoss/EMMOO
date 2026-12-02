@@ -422,6 +422,9 @@ Navegador ──HTTPS──► CloudFront ──► EC2 em São Paulo: Nginx (pr
   registra uma linha JSON por requisição (método, rota sem a query string, status, tempo, escola e usuário — nunca o
   token), e cada erro inesperado com a rota que falhou. Ex.: `docker compose logs app | grep '"status":5'`. Os logs
   do Docker têm limite (3 arquivos de 10 MB por serviço) e o MySQL roda sem log binário, para não encher o disco.
+- **Alertas:** a cada minuto, o servidor confere o sistema (Nginx → app → banco) e publica no CloudWatch; se ficar 3
+  minutos sem resposta — ou o servidor nem publicar, desligado —, a AWS manda e-mail para emmoo.secretaria@gmail.com,
+  e outro quando volta. O mesmo para o disco acima de 85%. Custo zero (dentro da cota gratuita da AWS).
 - **Custo:** máquina t3.micro, disco de 12 GB, IP fixo e CloudFront — cerca de US$ 17–19 por mês, pagos com os
   créditos do plano gratuito da AWS (que não cobra o cartão). Quando os créditos ou o plano acabarem, é preciso passar
   para o plano pago para o sistema continuar no ar.
@@ -456,7 +459,7 @@ Navegador ──HTTPS──► CloudFront ──► EC2 em São Paulo: Nginx (pr
 - [x] Deploy em nuvem (AWS) com CI/CD pelo GitHub Actions, Nginx como proxy reverso, HTTPS e backup diário
 - [x] Testes de ponta a ponta no navegador (computador e celular) no CI, antes do deploy
 - [x] Observabilidade: saúde com o banco, log de acesso estruturado e logs com limite de tamanho
-- [ ] Alertas de disponibilidade por e-mail (dependem de um endereço para receber)
+- [x] Alertas por e-mail: sistema fora do ar (inclusive servidor desligado) e disco quase cheio
 
 ## Documentação
 

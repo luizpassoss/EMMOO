@@ -18,7 +18,10 @@ Navegador ──HTTPS──► CloudFront ──HTTP + X-Origem-Emmoo──► E
 | ECR | `emmoo` | Imagens, com a versão do commit; guarda as 5 mais recentes |
 | S3 | `emmoo-backups-740997306124` | Backups (bloqueio de acesso público, apagados com 30 dias) |
 | Parameter Store | `/emmoo/JWT_SECRET`, `/emmoo/MYSQL_PASSWORD`, `/emmoo/MYSQL_ROOT_PASSWORD`, `/emmoo/ORIGEM_SEGREDO` (cifrados), `/emmoo/APP_URL`; e-mail: `/emmoo/SMTP_URL` (cifrado; Gmail emmoo.secretaria@gmail.com com senha de app) e `/emmoo/EMAIL_REMETENTE` | Lidos pelo `atualizar.sh` a cada deploy (sem os de e-mail, os alertas ficam pendentes e o "esqueci minha senha" desligado) |
-| Papel da máquina | `emmoo-ec2` | SSM, leitura do ECR, leitura de `/emmoo/*`, gravação no bucket |
+| Papel da máquina | `emmoo-ec2` | SSM, leitura do ECR, leitura de `/emmoo/*`, gravação no bucket, métricas só no namespace `EMMOO` |
+| Métricas (CloudWatch) | `EMMOO/SistemaNoAr` e `EMMOO/DiscoUsadoPct` (Servidor=emmoo-producao) | Publicadas a cada minuto pelo `saude.sh` (timer `emmoo-saude`) |
+| Alarmes | `emmoo-fora-do-ar` (3 min sem resposta, ou sem dados) e `emmoo-disco-cheio` (acima de 85%) | Avisam por e-mail ao entrar em alarme e ao voltar ao normal |
+| SNS | `emmoo-alertas` → emmoo.secretaria@gmail.com | Entrega os e-mails dos alarmes (a inscrição é confirmada por um link no e-mail) |
 | Papel do deploy | `emmoo-github-deploy` | Assumido pelo GitHub Actions por OIDC: envia imagem ao ECR e manda comando SSM só para máquinas com `Projeto=emmoo` |
 
 ## Confiança do GitHub (OIDC)
@@ -49,6 +52,7 @@ Pelo console: EC2 → `emmoo-producao` → Conectar → Session Manager. Depois 
 - Logs: `docker compose logs -f app` (uma linha JSON por requisição; só os erros: `docker compose logs app | grep '"status":5'`)
 - Nova escola: `docker compose exec app npm run escola:criar -- --nome "..." --codigo ... --responsavel "..." --email ...`
 - Testar o e-mail: `docker compose exec app npm run email:testar -- --para alguem@exemplo.com`
+- Saúde agora: `emmoo-saude` · timer: `systemctl list-timers emmoo-saude.timer`
 - Backup agora: `emmoo-backup` · próximos: `systemctl list-timers emmoo-backup.timer`
 - Restaurar: ver o cabeçalho de `backup.sh`
 

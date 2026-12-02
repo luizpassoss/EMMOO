@@ -73,6 +73,31 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 UNIDADE
+
+# Alerta de fora do ar: a cada minuto, a saúde vai para o CloudWatch (os alarmes e o e-mail ficam na AWS).
+install -m 0755 saude.sh /usr/local/bin/emmoo-saude
+cat > /etc/systemd/system/emmoo-saude.service <<'UNIDADE'
+[Unit]
+Description=Saúde do EMMOO para o CloudWatch (alerta de fora do ar)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/emmoo-saude
+UNIDADE
+cat > /etc/systemd/system/emmoo-saude.timer <<'UNIDADE'
+[Unit]
+Description=Confere a saúde do EMMOO a cada minuto
+
+[Timer]
+OnCalendar=*:*:00
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+UNIDADE
+
 systemctl daemon-reload
-systemctl enable --now emmoo-backup.timer >/dev/null
+systemctl enable --now emmoo-backup.timer emmoo-saude.timer >/dev/null
 echo "Backup diário agendado: $(systemctl list-timers emmoo-backup.timer --no-legend | awk '{print $1, $2, $3}')"
+echo "Saúde para o CloudWatch: $(systemctl is-active emmoo-saude.timer) (a cada minuto)"

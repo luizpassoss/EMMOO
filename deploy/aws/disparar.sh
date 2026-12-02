@@ -12,6 +12,7 @@ PARAMETROS=$(jq -n --arg base "$BASE" --arg imagem "$IMAGEM" '{commands: [
   "curl -fsSL \($base)/aws/docker-compose.yml -o docker-compose.yml",
   "curl -fsSL \($base)/aws/atualizar.sh -o atualizar.sh",
   "curl -fsSL \($base)/aws/backup.sh -o backup.sh",
+  "curl -fsSL \($base)/aws/saude.sh -o saude.sh",
   "curl -fsSL \($base)/nginx/default.conf.template -o nginx/default.conf.template",
   "IMAGEM=\($imagem) bash atualizar.sh"
 ]}')
