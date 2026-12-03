@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { NOMES_DIAS } from '../utils/datas.js';
 import { plural } from '../utils/format.js';
 import Icone from './Icone.jsx';
@@ -157,6 +157,9 @@ export function resumoDoIntervalo(intervalo) {
   return `${plural(horas.length, 'aula', 'aulas')}: ${listaComE(horas)}`;
 }
 
+/** As durações de aula que os dias que atendem usam: uma só, o comum; mais de uma, quando um dia é diferente. */
+export const duracoesDaGrade = (grade) => [...new Set(intervalosAtivos(grade).map((item) => String(item.duracaoMin)))];
+
 /** A duração das aulas que a grade já usa (para os horários novos), ou 45 minutos. */
 const duracaoDaGrade = (grade) => intervalosAtivos(grade)[0]?.duracaoMin ?? '45';
 
@@ -164,7 +167,7 @@ const duracaoDaGrade = (grade) => intervalosAtivos(grade)[0]?.duracaoMin ?? '45'
  * Ao ligar um dia: os horários do dia do mesmo tipo mais próximo que já atende (a terça repete a segunda; o domingo, o
  * sábado). Sem nenhum, a tarde nos dias úteis e a manhã no fim de semana — que costuma ter horário diferente.
  */
-export function sugestaoParaODia(grade, dia) {
+export function sugestaoParaODia(grade, dia, duracaoMin = duracaoDaGrade(grade)) {
   const posicao = ORDEM_DIAS.indexOf(dia);
   const distancia = (item) => Math.abs(ORDEM_DIAS.indexOf(item.dia) - posicao);
   const parecidos = grade.dias.filter(
@@ -173,7 +176,7 @@ export function sugestaoParaODia(grade, dia) {
   // O mais perto; no empate, o de antes (a quarta, entre a terça e a quinta, repete a terça).
   const vizinho = parecidos.sort((a, b) => distancia(a) - distancia(b) || ORDEM_DIAS.indexOf(a.dia) - ORDEM_DIAS.indexOf(b.dia))[0];
   if (vizinho) return vizinho.intervalos.map(novoIntervalo);
-  return [novoIntervalo({ ...(ehFimDeSemana(dia) ? MANHA : TARDE), duracaoMin: duracaoDaGrade(grade) })];
+  return [novoIntervalo({ ...(ehFimDeSemana(dia) ? MANHA : TARDE), duracaoMin })];
 }
 
 /** Mais um horário no dia: a manhã, a tarde ou a noite que ainda estiver livre; senão, uma hora depois do último. */
@@ -289,10 +292,20 @@ function CopiarHorarios({ origem, onCopiar, onCancelar }) {
   );
 }
 
-/** Um horário do dia: das … às …, a duração das aulas e, embaixo, as aulas que ele cria (ou o que falta para valer). */
-function Intervalo({ intervalo, problema, erros, removivel, onAlterar, onRemover }) {
+/** "Diferente por dia", no seletor de duração do topo: cada horário ganha o seu. */
+const POR_DIA = 'por-dia';
+
+/** As durações para escolher, com a que já está em uso (ex.: 40 min, vinda de horários antigos). */
+const opcoesDeDuracao = (atual) =>
+  [...new Set([...DURACOES, Number(atual)])].filter((minutos) => minutos > 0).sort((a, b) => a - b);
+
+/**
+ * Um horário do dia, numa linha: das … às …, quantas aulas cabem (as horas, ao passar o mouse) e, se a duração
+ * varia por dia, a duração dele. Embaixo, só quando há: o que falta para valer.
+ */
+function Intervalo({ intervalo, problema, erros, comDuracao, removivel, onAlterar, onRemover }) {
   const mensagem = problema ?? erros.inicio ?? erros.fim ?? erros.duracaoMin ?? erros.dias;
-  const duracoes = [...new Set([...DURACOES, Number(intervalo.duracaoMin)])].sort((a, b) => a - b);
+  const aulas = horasDaFaixa(intervalo).length;
   return (
     <div className="intervalo">
       <div className="intervalo-campos">
@@ -304,7 +317,7 @@ function Intervalo({ intervalo, problema, erros, removivel, onAlterar, onRemover
           onChange={(e) => onAlterar({ inicio: e.target.value })}
         />
         <span className="intervalo-separador" aria-hidden="true">
-          às
+          –
         </span>
         <input
           type="time"
@@ -313,19 +326,26 @@ function Intervalo({ intervalo, problema, erros, removivel, onAlterar, onRemover
           aria-invalid={Boolean(erros.fim) || undefined}
           onChange={(e) => onAlterar({ fim: e.target.value })}
         />
-        <select
-          aria-label="Cada aula"
-          title="Duração de cada aula"
-          value={intervalo.duracaoMin}
-          aria-invalid={Boolean(erros.duracaoMin) || undefined}
-          onChange={(e) => onAlterar({ duracaoMin: e.target.value })}
-        >
-          {duracoes.map((minutos) => (
-            <option key={minutos} value={minutos}>
-              {minutos} min
-            </option>
-          ))}
-        </select>
+        {comDuracao && (
+          <select
+            aria-label="Cada aula"
+            title="Duração de cada aula"
+            value={intervalo.duracaoMin}
+            aria-invalid={Boolean(erros.duracaoMin) || undefined}
+            onChange={(e) => onAlterar({ duracaoMin: e.target.value })}
+          >
+            {opcoesDeDuracao(intervalo.duracaoMin).map((minutos) => (
+              <option key={minutos} value={minutos}>
+                {minutos} min
+              </option>
+            ))}
+          </select>
+        )}
+        {!mensagem && aulas > 0 && (
+          <span className="intervalo-aulas" title={resumoDoIntervalo(intervalo)}>
+            {plural(aulas, 'aula', 'aulas')}
+          </span>
+        )}
         {removivel && (
           <button
             type="button"
@@ -334,31 +354,54 @@ function Intervalo({ intervalo, problema, erros, removivel, onAlterar, onRemover
             title="Remover este horário"
             onClick={onRemover}
           >
-            <Icone nome="fechar" tamanho={16} />
+            <Icone nome="fechar" tamanho={15} />
           </button>
         )}
       </div>
-      <small className={mensagem ? 'erro-campo' : 'dica-campo'}>{mensagem ?? resumoDoIntervalo(intervalo)}</small>
+      {mensagem && <small className="erro-campo">{mensagem}</small>}
     </div>
   );
 }
 
 /**
- * RF04 — grade de atendimento do professor, dia a dia: cada dia da semana liga e desliga e tem os seus horários
- * (até três: manhã, tarde e noite), com a duração das aulas. O sábado pode ter horário diferente da semana, e
- * "Copiar" repete os horários de um dia em outros. Controlado: `valor` = { dias: [...] }; `erros` = errosDaGrade(…).
- * `mensagemSemDias`: o que dizer quando nenhum dia atende.
+ * RF04 — grade de atendimento do professor, dia a dia: uma linha por dia, com o interruptor, os horários (até três:
+ * manhã, tarde e noite) e quantas aulas cabem; "+" acrescenta um horário e "copiar" repete o dia em outros. A
+ * duração das aulas fica uma vez só, no topo — ou "Diferente por dia", quando o sábado tem aulas de 1 hora, por
+ * exemplo. Controlado: `valor` = { dias: [...] }; `erros` = errosDaGrade(…). `mensagemSemDias`: quando ninguém atende.
  */
 export default function GradeDeHorarios({ valor, onChange, erros = {}, mensagemSemDias = 'Nenhum dia com atendimento.' }) {
   const [copiando, setCopiando] = useState(null); // o dia cujos horários estão sendo copiados
+  const [porDia, setPorDia] = useState(false); // escolheu "Diferente por dia"
+  const [duracaoEscolhida, setDuracaoEscolhida] = useState(null); // vale para os dias ligados depois
+  const idDuracao = useId();
+
+  const usadas = duracoesDaGrade(valor);
+  const variada = porDia || usadas.length > 1;
+  const duracao = usadas.length === 1 ? usadas[0] : (duracaoEscolhida ?? '45');
 
   const mudarDia = (dia, mudar) => onChange({ ...valor, dias: valor.dias.map((item) => (item.dia === dia ? mudar(item) : item)) });
   function alternarDia(dia) {
     mudarDia(dia, (item) => {
       if (item.ativo) return { ...item, ativo: false };
-      return { ...item, ativo: true, intervalos: item.intervalos.length > 0 ? item.intervalos : sugestaoParaODia(valor, dia) };
+      const intervalos = item.intervalos.length > 0 ? item.intervalos : sugestaoParaODia(valor, dia, duracao);
+      return { ...item, ativo: true, intervalos };
     });
     if (copiando === dia) setCopiando(null);
+  }
+  function escolherDuracao(escolha) {
+    if (escolha === POR_DIA) {
+      setPorDia(true);
+      return;
+    }
+    setPorDia(false);
+    setDuracaoEscolhida(escolha);
+    onChange({
+      ...valor,
+      dias: valor.dias.map((item) => ({
+        ...item,
+        intervalos: item.intervalos.map((intervalo) => ({ ...intervalo, duracaoMin: escolha })),
+      })),
+    });
   }
   const alterarIntervalo = (dia, chave, mudancas) =>
     mudarDia(dia, (item) => ({
@@ -381,6 +424,22 @@ export default function GradeDeHorarios({ valor, onChange, erros = {}, mensagemS
   return (
     <div className="grade-horarios">
       <div className="semana-horarios">
+        <div className="grade-cabecalho">
+          <div className="grade-duracao">
+            <label htmlFor={idDuracao}>Duração das aulas</label>
+            <select id={idDuracao} value={variada ? POR_DIA : duracao} onChange={(e) => escolherDuracao(e.target.value)}>
+              {opcoesDeDuracao(duracao).map((minutos) => (
+                <option key={minutos} value={minutos}>
+                  {minutos} min
+                </option>
+              ))}
+              <option value={POR_DIA}>Diferente por dia</option>
+            </select>
+          </div>
+          <small className="grade-total" aria-live="polite">
+            {gradeTemDias(valor) ? `${plural(totalDaGrade(valor), 'horário', 'horários')} na semana` : mensagemSemDias}
+          </small>
+        </div>
         {valor.dias.map(({ dia, ativo, intervalos }) => (
           <div key={dia} className={`dia-horarios${ativo ? ' ativo' : ''}`} role="group" aria-label={NOMES_DIAS[dia]}>
             <label className="dia-horarios-nome">
@@ -394,35 +453,45 @@ export default function GradeDeHorarios({ valor, onChange, erros = {}, mensagemS
               <span>{NOMES_DIAS[dia]}</span>
             </label>
             {ativo ? (
-              <div className="dia-horarios-corpo">
-                {intervalos.map((intervalo, indice) => (
-                  <Intervalo
-                    key={intervalo.chave}
-                    intervalo={intervalo}
-                    problema={problemaDoIntervalo(intervalos, indice)}
-                    erros={erros.intervalos?.[intervalo.chave] ?? {}}
-                    removivel={intervalos.length > 1}
-                    onAlterar={(mudancas) => alterarIntervalo(dia, intervalo.chave, mudancas)}
-                    onRemover={() => removerIntervalo(dia, intervalo.chave)}
-                  />
-                ))}
-                {copiando === dia ? (
-                  <CopiarHorarios origem={dia} onCopiar={copiar} onCancelar={() => setCopiando(null)} />
-                ) : (
-                  <div className="dia-horarios-acoes">
-                    {intervalos.length < MAXIMO_POR_DIA && (
-                      <button type="button" className="botao-link" onClick={() => acrescentarIntervalo(dia)}>
-                        <Icone nome="mais" tamanho={15} />
-                        Outro horário
-                      </button>
-                    )}
-                    <button type="button" className="botao-link" onClick={() => setCopiando(dia)}>
-                      <Icone nome="copiar" tamanho={15} />
-                      Copiar para…
-                    </button>
-                  </div>
-                )}
-              </div>
+              <>
+                <div className="dia-horarios-corpo">
+                  {intervalos.map((intervalo, indice) => (
+                    <Intervalo
+                      key={intervalo.chave}
+                      intervalo={intervalo}
+                      problema={problemaDoIntervalo(intervalos, indice)}
+                      erros={erros.intervalos?.[intervalo.chave] ?? {}}
+                      comDuracao={variada}
+                      removivel={intervalos.length > 1}
+                      onAlterar={(mudancas) => alterarIntervalo(dia, intervalo.chave, mudancas)}
+                      onRemover={() => removerIntervalo(dia, intervalo.chave)}
+                    />
+                  ))}
+                </div>
+                <div className="dia-horarios-acoes">
+                  <button
+                    type="button"
+                    className="botao-icone discreto"
+                    aria-label="Outro horário"
+                    title={intervalos.length < MAXIMO_POR_DIA ? 'Outro horário neste dia' : 'No máximo três horários por dia'}
+                    disabled={intervalos.length >= MAXIMO_POR_DIA}
+                    onClick={() => acrescentarIntervalo(dia)}
+                  >
+                    <Icone nome="mais" tamanho={17} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`botao-icone discreto${copiando === dia ? ' ativo' : ''}`}
+                    aria-label="Copiar para outros dias"
+                    title="Copiar para outros dias"
+                    aria-expanded={copiando === dia}
+                    onClick={() => setCopiando(copiando === dia ? null : dia)}
+                  >
+                    <Icone nome="copiar" tamanho={16} />
+                  </button>
+                </div>
+                {copiando === dia && <CopiarHorarios origem={dia} onCopiar={copiar} onCancelar={() => setCopiando(null)} />}
+              </>
             ) : (
               <span className="dia-horarios-folga">Sem atendimento</span>
             )}
@@ -430,11 +499,6 @@ export default function GradeDeHorarios({ valor, onChange, erros = {}, mensagemS
         ))}
       </div>
       {erros.geral && <small className="erro-campo">{erros.geral}</small>}
-      <small className="dica-campo grade-total" aria-live="polite">
-        {gradeTemDias(valor)
-          ? `Ao todo, ${plural(totalDaGrade(valor), 'horário', 'horários')} de atendimento na semana.`
-          : mensagemSemDias}
-      </small>
     </div>
   );
 }

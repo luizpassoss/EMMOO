@@ -166,12 +166,13 @@ export default function PerfilPage() {
             <Campo rotulo="E-mail" erro={errosDados.email} dica="Com ele você entra e recupera a senha.">
               <input name="email" type="email" inputMode="email" autoComplete="email" value={dados.email} onChange={alterarDados} />
             </Campo>
-            <Campo rotulo="Telefone (opcional)" erro={errosDados.telefone} dica="Com DDD.">
+            <Campo rotulo="Telefone (opcional)" erro={errosDados.telefone}>
               <input
                 name="telefone"
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
+                placeholder="(47) 99999-0001"
                 value={dados.telefone}
                 onChange={alterarDados}
                 onBlur={() => setDados((atual) => ({ ...atual, telefone: formatarContato(atual.telefone) }))}

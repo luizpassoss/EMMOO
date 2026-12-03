@@ -350,10 +350,29 @@ export default function UsuariosPage() {
             <Campo rotulo="Nome" erro={errosForm.nome}>
               <input name="nome" autoComplete="off" value={form.nome} onChange={alterarCampo} />
             </Campo>
-            <Campo rotulo="E-mail" erro={errosForm.email}>
-              <input name="email" type="email" inputMode="email" autoComplete="off" value={form.email} onChange={alterarCampo} />
+            <Campo rotulo="Telefone (opcional)" erro={errosForm.telefone}>
+              <input
+                name="telefone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
+                placeholder="(47) 99999-0001"
+                value={form.telefone}
+                onChange={alterarCampo}
+                // Ao sair do campo, o telefone ganha o formato "(47) 99999-0001".
+                onBlur={() => setForm((atual) => ({ ...atual, telefone: formatarContato(atual.telefone) }))}
+              />
             </Campo>
           </div>
+          {usuarioEditado?.telefone && (
+            <LinkWhatsApp
+              contato={usuarioEditado.telefone}
+              mensagem={`Olá, ${primeiroNome(usuarioEditado.nome)}!${eu?.escola?.nome ? ` Aqui é da ${eu.escola.nome}.` : ''} `}
+            />
+          )}
+          <Campo rotulo="E-mail" erro={errosForm.email}>
+            <input name="email" type="email" inputMode="email" autoComplete="off" value={form.email} onChange={alterarCampo} />
+          </Campo>
           <div className="grade">
             <Campo rotulo="Usuário (opcional)" erro={errosForm.login}>
               <input
@@ -374,26 +393,6 @@ export default function UsuariosPage() {
               <input name="senha" type="password" autoComplete="new-password" value={form.senha} onChange={alterarCampo} />
             </Campo>
           </div>
-          <div className="grade">
-            <Campo rotulo="Telefone (opcional)" erro={errosForm.telefone} dica="Com DDD, para a escola falar com a pessoa.">
-              <input
-                name="telefone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="off"
-                value={form.telefone}
-                onChange={alterarCampo}
-                // Ao sair do campo, o telefone ganha o formato "(47) 99999-0001".
-                onBlur={() => setForm((atual) => ({ ...atual, telefone: formatarContato(atual.telefone) }))}
-              />
-            </Campo>
-          </div>
-          {usuarioEditado?.telefone && (
-            <LinkWhatsApp
-              contato={usuarioEditado.telefone}
-              mensagem={`Olá, ${primeiroNome(usuarioEditado.nome)}!${eu?.escola?.nome ? ` Aqui é da ${eu.escola.nome}.` : ''} `}
-            />
-          )}
           {professor && (
             <CampoInstrumentos
               valor={form.instrumentos}
@@ -409,7 +408,7 @@ export default function UsuariosPage() {
                 valor={grade}
                 onChange={setGrade}
                 erros={errosDaGradeNoForm}
-                mensagemSemDias="Nenhum dia com atendimento: o professor fica sem horários por enquanto."
+                mensagemSemDias="Sem horários por enquanto"
               />
             </section>
           )}

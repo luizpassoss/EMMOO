@@ -118,7 +118,7 @@ export default function HorariosDisponiveis({ professorId, recolhivel = false, o
             </p>
           )}
           <GradeDeHorarios valor={grade} onChange={setGrade} erros={errosGrade} />
-          <p className="dica-campo">Os horários novos substituem os atuais. As aulas já marcadas continuam na agenda.</p>
+          <p className="dica-campo">Substituem os horários atuais; as aulas já marcadas continuam na agenda.</p>
           <div className="botoes">
             <button type="button" className="botao botao-primario botao-compacto" disabled={salvandoGrade} onClick={salvarGrade}>
               {salvandoGrade ? 'Salvando…' : 'Salvar horários'}

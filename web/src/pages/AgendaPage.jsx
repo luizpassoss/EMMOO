@@ -118,7 +118,8 @@ export default function AgendaPage() {
     const periodo = `inicio=${semana}&fim=${somarDias(semana, 6)}`;
     const filtro = professorFiltro ? `&professorId=${professorFiltro}` : '';
     const semNada = () => [];
-    Promise.all([
+    // Cada pedido já trata a própria falha: o Promise.all não rejeita.
+    void Promise.all([
       api.get(`/aulas?${periodo}${filtro}`).catch((e) => {
         if (ativo) setErro(e.message);
         return [];

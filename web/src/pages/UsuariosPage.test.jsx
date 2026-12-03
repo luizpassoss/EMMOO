@@ -85,13 +85,13 @@ describe('UsuariosPage', () => {
     const dia = (nome) => within(grade).getByRole('group', { name: nome });
     expect(within(grade).getByRole('checkbox', { name: 'Segunda' })).toBeChecked();
     expect(within(grade).getByRole('checkbox', { name: 'Sábado' })).not.toBeChecked();
-    expect(within(dia('Segunda')).getByText('5 aulas: 14:00, 14:45, 15:30, 16:15 e 17:00')).toBeInTheDocument();
-    expect(within(grade).getByText('Ao todo, 25 horários de atendimento na semana.')).toBeInTheDocument();
+    expect(within(dia('Segunda')).getByText('5 aulas')).toBeInTheDocument();
+    expect(within(grade).getByText('25 horários na semana')).toBeInTheDocument();
 
     // Segunda até 17:30, repetida de terça a quinta (a sexta fica sem atendimento).
     fireEvent.change(within(dia('Segunda')).getByLabelText('Até'), { target: { value: '17:30' } });
-    expect(within(dia('Segunda')).getByText('4 aulas: 14:00, 14:45, 15:30 e 16:15')).toBeInTheDocument();
-    fireEvent.click(within(dia('Segunda')).getByRole('button', { name: 'Copiar para…' }));
+    expect(within(dia('Segunda')).getByText('4 aulas')).toHaveAttribute('title', '4 aulas: 14:00, 14:45, 15:30 e 16:15');
+    fireEvent.click(within(dia('Segunda')).getByRole('button', { name: 'Copiar para outros dias' }));
     const copiar = within(grade).getByRole('group', { name: 'Copiar os horários da segunda para' });
     fireEvent.click(within(copiar).getByRole('button', { name: 'Dias úteis' }));
     fireEvent.click(within(copiar).getByRole('checkbox', { name: 'Sexta' }));
@@ -100,9 +100,10 @@ describe('UsuariosPage', () => {
 
     // O sábado, diferente: de manhã (a sugestão para o fim de semana), com aulas de 1 hora.
     fireEvent.click(within(grade).getByRole('checkbox', { name: 'Sábado' }));
+    fireEvent.change(within(grade).getByLabelText('Duração das aulas'), { target: { value: 'por-dia' } });
     fireEvent.change(within(dia('Sábado')).getByLabelText('Cada aula'), { target: { value: '60' } });
-    expect(within(dia('Sábado')).getByText('4 aulas: 08:00, 09:00, 10:00 e 11:00')).toBeInTheDocument();
-    expect(within(grade).getByText('Ao todo, 20 horários de atendimento na semana.')).toBeInTheDocument();
+    expect(within(dia('Sábado')).getByText('4 aulas')).toHaveAttribute('title', '4 aulas: 08:00, 09:00, 10:00 e 11:00');
+    expect(within(grade).getByText('20 horários na semana')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: ' Bia ' } });
     fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'bia@emmoo.com.br' } });
@@ -167,7 +168,7 @@ describe('UsuariosPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Professor(a)' }));
     const grade = screen.getByRole('region', { name: 'Horários de atendimento' });
     for (const dia of ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta']) fireEvent.click(within(grade).getByRole('checkbox', { name: dia }));
-    expect(within(grade).getByText('Nenhum dia com atendimento: o professor fica sem horários por enquanto.')).toBeInTheDocument();
+    expect(within(grade).getByText('Sem horários por enquanto')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Rui' } });
     fireEvent.click(screen.getByRole('button', { name: 'Criar acesso' }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
@@ -198,7 +199,6 @@ describe('UsuariosPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Criar acesso' }));
     const sabado = within(grade).getByRole('group', { name: 'Sábado' });
     expect(await within(sabado).findByText('A duração passa do limite.')).toBeInTheDocument();
-    expect(within(sabado).getByLabelText('Cada aula')).toHaveAttribute('aria-invalid', 'true');
     expect(within(grade).getByRole('group', { name: 'Segunda' })).not.toHaveTextContent('A duração passa do limite.');
   });
 

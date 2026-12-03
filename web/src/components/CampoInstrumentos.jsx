@@ -99,11 +99,11 @@ export default function CampoInstrumentos({ valor, onChange, erro, sugestoes = [
         list={idLista}
         value={texto}
         disabled={cheio}
-        placeholder={cheio ? `No máximo ${MAXIMO_DE_INSTRUMENTOS} instrumentos` : 'Ex.: Piano'}
+        placeholder={cheio ? `No máximo ${MAXIMO_DE_INSTRUMENTOS} instrumentos` : 'Ex.: Piano, Violão'}
         autoComplete="off"
         enterKeyHint="enter"
         aria-invalid={erro ? true : undefined}
-        aria-describedby={idDescricao}
+        aria-describedby={erro ? idDescricao : undefined}
         onChange={aoDigitar}
         onKeyDown={aoTeclar}
         onBlur={() => texto.trim() && adicionar(texto)}
@@ -113,13 +113,9 @@ export default function CampoInstrumentos({ valor, onChange, erro, sugestoes = [
           <option key={nome} value={nome} />
         ))}
       </datalist>
-      {erro ? (
+      {erro && (
         <small id={idDescricao} className="erro-campo">
           {erro}
-        </small>
-      ) : (
-        <small id={idDescricao} className="dica-campo">
-          Escreva e tecle Enter, ou escolha da lista. O agendamento sugere quem ensina o instrumento do aluno.
         </small>
       )}
     </div>

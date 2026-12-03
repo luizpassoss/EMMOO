@@ -71,9 +71,7 @@ export default function HorariosDoProfessor({ professor, grade, onEditar, onChan
     conteudo = (
       <>
         <GradeDeHorarios valor={grade} onChange={onChange} erros={erros} />
-        <p className="dica-campo">
-          Os horários passam a valer quando você salvar. As aulas já marcadas continuam na agenda.
-        </p>
+        <p className="dica-campo">Valem ao salvar; as aulas já marcadas continuam na agenda.</p>
         <div className="botoes">
           <button type="button" className="botao botao-fantasma botao-compacto" onClick={onCancelar}>
             {horarios?.length ? 'Manter os horários atuais' : 'Deixar para depois'}

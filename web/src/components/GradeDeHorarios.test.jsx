@@ -220,13 +220,18 @@ describe('GradeDeHorarios — a tela', () => {
     render(<GradeControlada inicial={novaGrade()} />);
     expect(screen.getByRole('checkbox', { name: 'Segunda' })).toBeChecked();
     expect(within(dia('Sábado')).getByText('Sem atendimento')).toBeInTheDocument();
-    expect(screen.getByText('Ao todo, 25 horários de atendimento na semana.')).toBeInTheDocument();
+    expect(screen.getByText('25 horários na semana')).toBeInTheDocument();
+    // Em cada horário, só quantas aulas cabem (as horas ficam no título, ao passar o mouse).
+    expect(within(dia('Segunda')).getByText('5 aulas')).toHaveAttribute('title', '5 aulas: 14:00, 14:45, 15:30, 16:15 e 17:00');
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Sábado' }));
     expect(within(dia('Sábado')).getByLabelText('Das')).toHaveValue('08:00'); // fim de semana: a manhã
     fireEvent.change(within(dia('Sábado')).getByLabelText('Até'), { target: { value: '11:00' } });
+    // A duração fica no topo; "Diferente por dia" dá uma a cada horário.
+    expect(within(dia('Sábado')).queryByLabelText('Cada aula')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Duração das aulas'), { target: { value: 'por-dia' } });
     fireEvent.change(within(dia('Sábado')).getByLabelText('Cada aula'), { target: { value: '60' } });
-    expect(within(dia('Sábado')).getByText('3 aulas: 08:00, 09:00 e 10:00')).toBeInTheDocument();
+    expect(within(dia('Sábado')).getByText('3 aulas')).toHaveAttribute('title', '3 aulas: 08:00, 09:00 e 10:00');
 
     // A sexta só à noite: muda só a sexta.
     fireEvent.change(within(dia('Sexta')).getByLabelText('Das'), { target: { value: '18:00' } });
@@ -236,7 +241,7 @@ describe('GradeDeHorarios — a tela', () => {
       { dias: [5], inicio: '18:00', fim: '21:00', duracaoMin: 45 },
       { dias: [6], inicio: '08:00', fim: '11:00', duracaoMin: 60 },
     ]);
-    expect(screen.getByText('Ao todo, 27 horários de atendimento na semana.')).toBeInTheDocument(); // 4 × 5 + 4 + 3
+    expect(screen.getByText('27 horários na semana')).toBeInTheDocument(); // 4 × 5 + 4 + 3
 
     // Desligar guarda o horário enquanto se edita: ligar de novo o traz de volta.
     fireEvent.click(screen.getByRole('checkbox', { name: 'Sábado' }));
@@ -259,12 +264,49 @@ describe('GradeDeHorarios — a tela', () => {
     fireEvent.click(within(dia('Segunda')).getByRole('button', { name: 'Outro horário' }));
     fireEvent.click(within(dia('Segunda')).getByRole('button', { name: 'Outro horário' }));
     expect(within(dia('Segunda')).getAllByLabelText('Das')).toHaveLength(3);
-    expect(within(dia('Segunda')).queryByRole('button', { name: 'Outro horário' })).not.toBeInTheDocument();
+    expect(within(dia('Segunda')).getByRole('button', { name: 'Outro horário' })).toBeDisabled();
+  });
+
+  it('a duração no topo vale para todos os dias; "Diferente por dia" separa e escolher uma junta de novo', () => {
+    render(<GradeControlada inicial={novaGrade()} />);
+    const duracao = screen.getByLabelText('Duração das aulas');
+    expect(duracao).toHaveValue('45');
+    fireEvent.change(duracao, { target: { value: '60' } });
+    expect(enviada().faixas).toEqual([{ dias: [1, 2, 3, 4, 5], inicio: '14:00', fim: '18:00', duracaoMin: 60 }]);
+    expect(within(dia('Segunda')).getByText('4 aulas')).toBeInTheDocument();
+    expect(screen.getByText('20 horários na semana')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sábado' })); // o dia ligado já vem com 1 hora
+    expect(enviada().faixas[1]).toEqual({ dias: [6], inicio: '08:00', fim: '12:00', duracaoMin: 60 });
+
+    fireEvent.change(duracao, { target: { value: 'por-dia' } });
+    expect(screen.getAllByLabelText('Cada aula')).toHaveLength(6);
+    fireEvent.change(within(dia('Sábado')).getByLabelText('Cada aula'), { target: { value: '90' } });
+    expect(enviada().faixas[1].duracaoMin).toBe(90);
+    fireEvent.change(duracao, { target: { value: '45' } });
+    expect(screen.queryByLabelText('Cada aula')).not.toBeInTheDocument();
+    expect(enviada().faixas.map((faixa) => faixa.duracaoMin)).toEqual([45, 45]);
+  });
+
+  it('grade com durações diferentes já abre "Diferente por dia"; sem horário nenhum, vale a duração escolhida', () => {
+    const { unmount } = render(
+      <GradeControlada inicial={grade({ 1: [intervalo('14:00', '18:00', '45')], 6: [intervalo('08:00', '12:00', '60')] })} />,
+    );
+    expect(screen.getByLabelText('Duração das aulas')).toHaveValue('por-dia');
+    expect(within(dia('Sábado')).getByLabelText('Cada aula')).toHaveValue('60');
+    unmount();
+
+    render(<GradeControlada inicial={grade({})} />);
+    fireEvent.change(screen.getByLabelText('Duração das aulas'), { target: { value: '50' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Terça' }));
+    expect(enviada().faixas).toEqual([{ dias: [2], inicio: '14:00', fim: '18:00', duracaoMin: 50 }]);
   });
 
   it('copiar para outros dias, com atalhos; cancelar não muda nada', () => {
     render(<GradeControlada inicial={grade({ 6: [intervalo('09:00', '12:00', '60', 'sab')] })} />);
-    fireEvent.click(within(dia('Sábado')).getByRole('button', { name: 'Copiar para…' }));
+    const botaoCopiar = within(dia('Sábado')).getByRole('button', { name: 'Copiar para outros dias' });
+    expect(botaoCopiar).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(botaoCopiar);
+    expect(botaoCopiar).toHaveAttribute('aria-expanded', 'true');
     const copiar = screen.getByRole('group', { name: 'Copiar os horários do sábado para' });
     expect(within(copiar).getByRole('button', { name: 'Copiar' })).toBeDisabled(); // nenhum dia escolhido ainda
     expect(within(copiar).queryByRole('checkbox', { name: 'Sábado' })).not.toBeInTheDocument();
@@ -272,7 +314,7 @@ describe('GradeDeHorarios — a tela', () => {
     expect(screen.queryByRole('group', { name: /Copiar os horários/ })).not.toBeInTheDocument();
     expect(enviada().faixas).toEqual([{ dias: [6], inicio: '09:00', fim: '12:00', duracaoMin: 60 }]);
 
-    fireEvent.click(within(dia('Sábado')).getByRole('button', { name: 'Copiar para…' }));
+    fireEvent.click(botaoCopiar);
     const deNovo = screen.getByRole('group', { name: 'Copiar os horários do sábado para' });
     fireEvent.click(within(deNovo).getByRole('button', { name: 'Fim de semana' }));
     expect(within(deNovo).getByRole('checkbox', { name: 'Domingo' })).toBeChecked();
@@ -286,7 +328,7 @@ describe('GradeDeHorarios — a tela', () => {
     expect(screen.queryByRole('group', { name: /Copiar os horários/ })).not.toBeInTheDocument();
 
     // Desligar o dia que está sendo copiado fecha a cópia.
-    fireEvent.click(within(dia('Segunda')).getByRole('button', { name: 'Copiar para…' }));
+    fireEvent.click(within(dia('Segunda')).getByRole('button', { name: 'Copiar para outros dias' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Segunda' }));
     expect(screen.queryByRole('group', { name: /Copiar os horários/ })).not.toBeInTheDocument();
   });

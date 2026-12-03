@@ -359,9 +359,16 @@ export default function AlunosPage() {
           <Campo
             rotulo="Observações (opcional)"
             erro={errosForm.observacoes}
-            dica="Só a coordenação e os professores veem. Ex.: canhota, prefere repertório popular."
+            dica="Só a coordenação e os professores veem."
           >
-            <textarea name="observacoes" rows={3} maxLength={500} value={form.observacoes} onChange={alterarCampo} />
+            <textarea
+              name="observacoes"
+              rows={3}
+              maxLength={500}
+              placeholder="Ex.: canhota, prefere repertório popular"
+              value={form.observacoes}
+              onChange={alterarCampo}
+            />
           </Campo>
         </Painel>
       )}

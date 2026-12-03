@@ -640,6 +640,7 @@ describe('AgendaPage — professor e responsável', () => {
     expect(screen.getByLabelText('Até')).toHaveValue('14:45');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Sábado' }));
     const sabado = screen.getByRole('group', { name: 'Sábado' });
+    fireEvent.change(screen.getByLabelText('Duração das aulas'), { target: { value: 'por-dia' } });
     fireEvent.change(within(sabado).getByLabelText('Cada aula'), { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar horários' }));
     await waitFor(() =>

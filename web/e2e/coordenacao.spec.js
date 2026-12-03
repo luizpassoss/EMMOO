@@ -85,8 +85,9 @@ test.describe('coordenação: o caminho completo de um aluno novo', () => {
     await grade.getByRole('checkbox', { name: 'Sábado' }).check();
     const sabado = grade.getByRole('group', { name: 'Sábado', exact: true });
     await expect(sabado.getByLabel('Das')).toHaveValue('08:00');
+    await grade.getByLabel('Duração das aulas').selectOption('Diferente por dia');
     await sabado.getByLabel('Cada aula').selectOption('60');
-    await expect(grade.getByText('Ao todo, 29 horários de atendimento na semana.')).toBeVisible();
+    await expect(grade.getByText('29 horários na semana')).toBeVisible();
     await painel.getByRole('button', { name: 'Criar acesso' }).click();
     await expect(page.getByRole('status')).toContainText(`Acesso de ${nome} criado, com 29 horários de atendimento.`);
 

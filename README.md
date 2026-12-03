@@ -215,10 +215,11 @@ Todos na escola de código **`emmoo`** (campo "Escola" do login — depois do pr
   semanas.
 - **Professor novo já com horários:** ao criar o acesso de um professor em **Usuários**, a coordenação define a
   semana de atendimento dia a dia (sugestão: segunda a sexta, das 14:00 às 18:00, aulas de 45 min) e os horários são
-  criados junto — o agendamento passa a sugerir os horários livres dele na hora. Cada dia liga e desliga e tem os seus
-  horários (até três: manhã, tarde e noite), com a duração das aulas: o sábado pode ser de manhã com aulas de 1 hora,
-  a sexta só à noite. "Copiar para…" repete os horários de um dia em outros (atalhos: dias úteis, fim de semana,
-  todos); ligar um dia já sugere os horários do vizinho (no fim de semana, a manhã). Para quem já existe, a edição do
+  criados junto — o agendamento passa a sugerir os horários livres dele na hora. Uma linha por dia: o interruptor,
+  os horários (até três: manhã, tarde e noite) e quantas aulas cabem; a duração das aulas fica uma vez só, no topo, e
+  "Diferente por dia" deixa o sábado com aulas de 1 hora, por exemplo. O botão de copiar repete os horários de um dia
+  em outros (atalhos: dias úteis, fim de semana, todos); ligar um dia já sugere os horários do vizinho (no fim de
+  semana, a manhã). Para quem já existe, a edição do
   professor mostra o resumo dos horários e abre a mesma semana já preenchida; o professor edita a dele na **Agenda**.
   Sem horários, o agendamento avisa e leva até a configuração.
 
